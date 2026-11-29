@@ -13,35 +13,35 @@ class TestPatternMatching(TestCase):
         match self.token:
             case 'a':
                 pass
-            case _:
+            case _:  # pragma: no cover
                 assert False
 
     def test_matches_with_str_positional_arg(self):
         match self.token:
             case str('a'):
                 pass
-            case _:
+            case _:  # pragma: no cover
                 assert False
 
     def test_matches_with_token_positional_arg(self):
         match self.token:
-            case Token('a'):
+            case Token('a'):  # pragma: no cover
                 assert False
             case Token('A'):
                 pass
-            case _:
+            case _:  # pragma: no cover
                 assert False
 
     def test_matches_with_token_kwarg_type(self):
         match self.token:
             case Token(type='A'):
                 pass
-            case _:
+            case _:  # pragma: no cover
                 assert False
 
     def test_matches_with_bad_token_type(self):
         match self.token:
-            case Token(type='B'):
+            case Token(type='B'):  # pragma: no cover
                 assert False
             case _:
                 pass
@@ -55,25 +55,25 @@ class TestPatternMatching(TestCase):
         ])
 
         match tree1:
-            case Tree('X', []):
+            case Tree('X', []):  # pragma: no cover
                 assert False
-            case Tree('a', []):
+            case Tree('a', []):  # pragma: no cover
                 assert False
-            case Tree(_, 'b'):
+            case Tree(_, 'b'):  # pragma: no cover
                 assert False
-            case Tree('X', _):
+            case Tree('X', _):  # pragma: no cover
                 assert False
         tree = Tree('q', [Token('T', 'x')])
         match tree:
             case Tree('q', [Token('T', 'x')]):
                 pass
-            case _:
+            case _:  # pragma: no cover
                 assert False
         tr = Tree('a', [Tree('b', [Token('T', 'a')])])
         match tr:
             case Tree('a', [Tree('b', [Token('T', 'a')])]):
                 pass
-            case _:
+            case _:  # pragma: no cover
                 assert False
         # test nested trees
         match tree2:
@@ -88,7 +88,7 @@ class TestPatternMatching(TestCase):
                     ])
             ]):
                 pass
-            case _:
+            case _:  # pragma: no cover
                 assert False
 
 

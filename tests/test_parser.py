@@ -3,6 +3,7 @@ from __future__ import absolute_import
 
 import re
 import unittest
+from unittest.mock import patch
 import os
 import sys
 from copy import copy, deepcopy
@@ -504,6 +505,29 @@ def _make_full_earley_test(LEXER):
 
             empty_tree = Tree('empty', [Tree('empty2', [])])
             self.assertSequenceEqual(res.children, ['a', empty_tree, empty_tree, 'b'])
+
+        def test_earley_predicts_each_rule_once_per_column(self):
+            from lark.parsers import earley
+            grammar = """
+            start: sum
+            sum: sum "+" product | product
+            product: product "*" atom | atom
+            atom: "a" | "(" sum ")"
+            """
+            predicted = []
+            class RecordingItem(earley.Item):
+                __slots__ = ()
+                def __init__(self, rule, ptr, start):
+                    super().__init__(rule, ptr, start)
+                    if ptr == 0:
+                        predicted.append((rule, start))
+
+            parser = Lark(grammar, parser='earley', lexer=LEXER)
+            with patch.object(earley, 'Item', RecordingItem):
+                parser.parse("((a+a)*a)")
+            # The first column is seeded before the predictor runs, so only later columns count.
+            later = [prediction for prediction in predicted if prediction[1] > 0]
+            self.assertEqual(len(later), len(set(later)))
 
         @unittest.skipIf(LEXER=='basic', "Requires dynamic lexer")
         def test_earley_explicit_ambiguity(self):

@@ -29,7 +29,8 @@ class WithMeta:
     pass
 
 def camel_to_snake(name):
-    return re.sub(r'(?<!^)(?=[A-Z])', '_', name).lower()
+    name = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', name)
+    return re.sub(r'([a-z\d])([A-Z])', r'\1_\2', name).lower()
 
 def create_transformer(ast_module: types.ModuleType,
                        transformer: Optional[Transformer]=None,

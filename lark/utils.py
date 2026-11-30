@@ -195,15 +195,17 @@ class TextSlice(Generic[AnyStr]):
         if not isinstance(self.text, (str, bytes)):
             raise TypeError("text must be str or bytes")
 
+        text_len = len(self.text)
+
         if self.start < 0:
-            object.__setattr__(self, 'start', self.start + len(self.text))
-            assert self.start >=0
+            object.__setattr__(self, 'start', self.start + text_len)
+        assert 0 <= self.start <= text_len
 
         if self.end is None:
-            object.__setattr__(self, 'end', len(self.text))
+            object.__setattr__(self, 'end', text_len)
         elif self.end < 0:
-            object.__setattr__(self, 'end', self.end + len(self.text))
-            assert self.end <= len(self.text)
+            object.__setattr__(self, 'end', self.end + text_len)
+        assert 0 <= self.end <= text_len
 
     @classmethod
     def cast_from(cls, text: 'TextOrSlice') -> 'TextSlice[AnyStr]':

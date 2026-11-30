@@ -2903,3 +2903,14 @@ for _LEXER in ('basic', 'dynamic', 'dynamic_complete'):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_tree_has_data():
+    from lark.tree import Tree
+    t = Tree("rule_a", [])
+    assert t.has_data("rule_a") is True
+    assert t.has_data("rule_b") is False
+    assert t.has_data("rule_b", "rule_a") is True
+    assert t.has_data("rule_x", "rule_y", "rule_z") is False
+    assert t.has_data() is False
+

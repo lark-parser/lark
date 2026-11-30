@@ -38,7 +38,7 @@ Tree
 ----
 
 .. autoclass:: lark.Tree
-    :members: pretty, find_pred, find_data, iter_subtrees, scan_values,
+    :members: pretty, find_pred, find_data, has_data, iter_subtrees, scan_values,
         iter_subtrees_topdown, __rich__
 
 Token

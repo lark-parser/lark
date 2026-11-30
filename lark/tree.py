@@ -173,6 +173,10 @@ class Tree(Generic[_Leaf_T]):
         """Returns all nodes of the tree whose data equals the given data."""
         return self.find_pred(lambda t: t.data == data)
 
+    def has_data(self, *names: str) -> bool:
+        """Return True if the node's rule name matches any of the given names."""
+        return self.data in names
+
 ###}
 
     def find_token(self, token_type: str) -> Iterator[_Leaf_T]:

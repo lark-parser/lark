@@ -243,8 +243,19 @@ class EBNF_to_BNF(Transformer_InPlace):
         self.rules_cache[key] = t
         return t
 
+    def _token_filtering(self, expr: Union[Tree, Symbol]) -> Tuple[bool, ...]:
+        """Returns, for each terminal in expr, whether the current rule filters it out.
+
+        Terminals compare by name only, so two equal expressions may still differ in
+        which tokens they keep. Helper rules may only be shared when this is the same.
+        """
+        keep_all_tokens = bool(self.rule_options and self.rule_options.keep_all_tokens)
+        symbols = expr.scan_values(lambda v: True) if isinstance(expr, Tree) else [expr]
+        return tuple(sym.filter_out and not keep_all_tokens
+                     for sym in symbols if isinstance(sym, Terminal))
+
     def _add_recurse_rule(self, type_: str, expr: Tree):
-        key = (expr, self.rule_options and self.rule_options.keep_all_tokens)
+        key = (expr, self._token_filtering(expr))
         try:
             return self.rules_cache[key]
         except KeyError:
@@ -268,7 +279,7 @@ class EBNF_to_BNF(Transformer_InPlace):
             new_rule: target target target atom atom atom atom
 
         """
-        key = (a, b, target, atom, self.rule_options and self.rule_options.keep_all_tokens)
+        key = (a, b, target, atom, self._token_filtering(atom))
         try:
             return self.rules_cache[key]
         except KeyError:
@@ -301,7 +312,7 @@ class EBNF_to_BNF(Transformer_InPlace):
                     | target target target atom atom atom
 
         """
-        key = (a, b, target, atom, "opt", self.rule_options and self.rule_options.keep_all_tokens)
+        key = (a, b, target, atom, "opt", self._token_filtering(atom))
         try:
             return self.rules_cache[key]
         except KeyError:

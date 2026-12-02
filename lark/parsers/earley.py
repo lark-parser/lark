@@ -46,7 +46,6 @@ class Parser:
         self.callbacks = parser_conf.callbacks
         # TODO add typing info
         self.predictions = {}   # type: ignore[var-annotated]
-        self.predicted_origins = {}
 
         ## These could be moved to the grammar analyzer. Pre-computing these is *much* faster than
         #  the slow 'isupper' in is_terminal.
@@ -57,7 +56,6 @@ class Parser:
         for rule in parser_conf.rules:
             if rule.origin not in self.predictions:
                 self.predictions[rule.origin] = [x.rule for x in analysis.expand_rule(rule.origin)]
-                self.predicted_origins[rule.origin] = {x.origin for x in self.predictions[rule.origin]}
 
             ## Detect if any rules/terminals have priorities set. If the user specified priority = None, then
             #  the priorities will be stripped from all rules/terminals before they reach us, allowing us to
@@ -151,12 +149,12 @@ class Parser:
             ### The Earley predictor
             elif item.expect in self.NON_TERMINALS: ### (item.s == lr0)
                 new_items = []
-                # The rules of a nonterminal already predicted in this column were already added.
-                if item.expect not in predicted:
+                # An item with ptr == 0 entered this column with a whole prediction closure,
+                # which already covers what it would predict.
+                if item.ptr and item.expect not in predicted:
+                    predicted.add(item.expect)
                     for rule in self.predictions[item.expect]:
-                        if rule.origin not in predicted:
-                            new_items.append(Item(rule, 0, i))
-                    predicted |= self.predicted_origins[item.expect]
+                        new_items.append(Item(rule, 0, i))
 
                 # Process any held completions (H).
                 if item.expect in held_completions:

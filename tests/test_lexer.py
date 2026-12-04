@@ -1,11 +1,58 @@
 from unittest import TestCase, main
+from copy import deepcopy
 
-from lark import Lark, Tree, TextSlice
+from lark import Lark, Tree, TextSlice, Token
 
 
 class TestLexer(TestCase):
     def setUp(self):
         pass
+
+    def test_token_deepcopy_mutable_value(self):
+        value = {'items': [1]}
+        token = Token('PAYLOAD', value, 0, 1, 1, 1, 8, 7)
+        value['items'].append(2)
+        cloned = deepcopy(Tree('start', [token])).children[0]
+
+        self.assertIsNot(cloned.value, value)
+        self.assertEqual(cloned.value, value)
+        self.assertEqual(str(cloned), str(token))
+        self.assertEqual((cloned.start_pos, cloned.line, cloned.column,
+                          cloned.end_line, cloned.end_column, cloned.end_pos),
+                         (0, 1, 1, 1, 8, 7))
+        cloned.value['items'].append(3)
+        self.assertEqual(value, {'items': [1, 2]})
+
+    def test_token_deepcopy_shared_value(self):
+        value = []
+        first, second = Token('FIRST', value), Token('SECOND', value)
+        cloned = deepcopy([first, second, value, first])
+
+        self.assertIs(cloned[0], cloned[3])
+        self.assertIs(cloned[0].value, cloned[1].value)
+        self.assertIs(cloned[0].value, cloned[2])
+        self.assertIsNot(cloned[0].value, value)
+
+    def test_token_deepcopy_cyclic_value(self):
+        value = []
+        token = Token('PAYLOAD', value)
+        value.append(token)
+        cloned = deepcopy(token)
+
+        self.assertIsNot(cloned.value, value)
+        self.assertIs(cloned.value[0], cloned)
+        self.assertEqual(str(cloned), str(token))
+
+    def test_token_value_in_interactive_parser_copy(self):
+        parser = Lark('start: PAYLOAD\n%declare PAYLOAD', parser='lalr')
+        original = parser.parse_interactive('')
+        original.feed_token(Token('PAYLOAD', {'items': [1]}))
+        cloned = original.copy()
+
+        original_tree = original.feed_eof()
+        cloned_tree = cloned.feed_eof()
+        cloned_tree.children[0].value['items'].append(2)
+        self.assertEqual(original_tree.children[0].value, {'items': [1]})
 
     def test_basic(self):
         p = Lark("""

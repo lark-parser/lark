@@ -85,6 +85,7 @@ class Parser:
         which can be added to the scan list for the next scanner cycle."""
         # Held Completions (H in E.Scotts paper).
         held_completions = {}
+        predicted = set()
 
         column = columns[i]
         # R (items) = Ei (column.items)
@@ -148,9 +149,12 @@ class Parser:
             ### The Earley predictor
             elif item.expect in self.NON_TERMINALS: ### (item.s == lr0)
                 new_items = []
-                for rule in self.predictions[item.expect]:
-                    new_item = Item(rule, 0, i)
-                    new_items.append(new_item)
+                # An item with ptr == 0 entered this column with a whole prediction closure,
+                # which already covers what it would predict.
+                if item.ptr and item.expect not in predicted:
+                    predicted.add(item.expect)
+                    for rule in self.predictions[item.expect]:
+                        new_items.append(Item(rule, 0, i))
 
                 # Process any held completions (H).
                 if item.expect in held_completions:

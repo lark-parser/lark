@@ -75,7 +75,7 @@ class Parser:
         self.term_matcher = term_matcher
 
 
-    def predict_and_complete(self, i, to_scan, columns, transitives, node_cache):
+    def predict_and_complete(self, i, to_scan, columns, transitives, node_cache, originators_by_column):
         """The core Earley Predictor and Completer.
 
         At each stage of the input, we handling any completed items (things
@@ -132,7 +132,18 @@ class Parser:
                     if is_empty_item:
                         held_completions[item.rule.origin] = item.node
 
-                    originators = [originator for originator in columns[item.start] if originator.expect is not None and originator.expect == item.s]
+                    if item.start < i:
+                        # Columns before i never change again, so an index built from one stays valid.
+                        originators_by_expect = originators_by_column.get(item.start)
+                        if originators_by_expect is None:
+                            originators_by_expect = {}
+                            for originator in columns[item.start]:
+                                if originator.expect is not None:
+                                    originators_by_expect.setdefault(originator.expect, []).append(originator)
+                            originators_by_column[item.start] = originators_by_expect
+                        originators = originators_by_expect.get(item.s, ())
+                    else:
+                        originators = [originator for originator in columns[item.start] if originator.expect is not None and originator.expect == item.s]
                     for originator in originators:
                         new_item = originator.advance()
                         label = (new_item.s, originator.start, i)
@@ -249,8 +260,9 @@ class Parser:
         expects = {i.expect for i in to_scan}
         i = 0
         node_cache = {}
+        originators_by_column = {}
         for token in lexer.lex(expects):
-            self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+            self.predict_and_complete(i, to_scan, columns, transitives, node_cache, originators_by_column)
 
             to_scan, node_cache = scan(i, token, to_scan)
             i += 1
@@ -258,7 +270,7 @@ class Parser:
             expects.clear()
             expects |= {i.expect for i in to_scan}
 
-        self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+        self.predict_and_complete(i, to_scan, columns, transitives, node_cache, originators_by_column)
 
         ## Column is now the final column in the parse.
         assert i == len(columns)-1

@@ -23,7 +23,7 @@ from .grammar import TOKEN_DEFAULT_PRIORITY
 
 ###{standalone
 from contextlib import suppress
-from copy import copy
+from copy import copy, deepcopy
 from dataclasses import dataclass
 
 try:  # For the standalone parser, we need to make sure that has_interegular is False to avoid NameErrors later on
@@ -159,6 +159,9 @@ class Token(str):
             if the token is a single character with a column value of 4,
             end_column will be 5.
         end_pos: the index where the token ends (basically ``start_pos + len(token)``)
+
+    Deep-copying a token also copies its value. The token's string representation
+    remains the snapshot taken when it was created.
     """
     __slots__ = ('type', 'start_pos', 'value', 'line', 'column', 'end_line', 'end_column', 'end_pos')
 
@@ -263,8 +266,11 @@ class Token(str):
         return 'Token(%r, %r)' % (self.type, self.value)
 
     def __deepcopy__(self, memo):
-        return Token(self.type, self.value, self.start_pos, self.line, self.column,
-                     self.end_line, self.end_column, self.end_pos)
+        result = self.__class__(self.type, str(self), self.start_pos, self.line, self.column,
+                                self.end_line, self.end_column, self.end_pos)
+        memo[id(self)] = result
+        result.value = deepcopy(self.value, memo)
+        return result
 
     def __eq__(self, other):
         if isinstance(other, Token) and self.type != other.type:

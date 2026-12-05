@@ -150,9 +150,16 @@ class Tree(Generic[_Leaf_T]):
         return reversed(list(subtrees.values()))
 
     def iter_subtrees_topdown(self):
-        """Breadth-first iteration.
+        """Depth-first pre-order iteration.
 
-        Iterates over all the subtrees, return nodes in order like pretty() does.
+        Iterates over all the subtrees in the order used by :meth:`pretty`.
+        Each node is yielded before its children, and each child's descendants
+        are yielded before the next sibling.
+
+        Example:
+            >>> tree = Tree('root', [Tree('left', [Tree('leaf', [])]), Tree('right', [])])
+            >>> [node.data for node in tree.iter_subtrees_topdown()]
+            ['root', 'left', 'leaf', 'right']
         """
         stack = [self]
         stack_append = stack.append

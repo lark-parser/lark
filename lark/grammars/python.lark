@@ -245,9 +245,10 @@ arguments: argvalue ("," argvalue)*  ("," [ starargs | kwargs])?
 
 starargs: stararg ("," stararg)* ("," argvalue)* ["," kwargs]
 stararg: "*" test
-kwargs: "**" test ("," argvalue)*
+kwargs: "**" test ("," keyword_arg)* ("," kwargs?)?
 
-?argvalue: test ("=" test)?
+?argvalue: test | keyword_arg
+keyword_arg: test "=" test -> argvalue
 
 
 comprehension{comp_result}: comp_result comp_fors

@@ -288,6 +288,11 @@ class TestPythonParser(TestCase):
         for case in valid_match_statements:
             self._test_parsed_is_file_containing_only_this_statement(case, "match_stmt")
 
+    def test_repeated_keyword_unpacking(self):
+        text = "build(**fields, enabled=True, **attributes,)\n"
+        tree = self.python_parser.parse(text, start="file_input")
+        self.assertEqual(len(list(tree.find_data("kwargs"))), 2)
+
     def test_invalid_match_statement(self):
         for case in invalid_match_statements:
             with self.assertRaises(ParseError):

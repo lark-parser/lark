@@ -68,9 +68,9 @@ class UnexpectedInput(LarkError):
             after = text[pos:end].split('\n', 1)[0]
             return before + after + '\n' + ' ' * len(before.expandtabs()) + '^\n'
         else:
-            before = text[start:pos].rsplit(b'\n', 1)[-1]
-            after = text[pos:end].split(b'\n', 1)[0]
-            return (before + after + b'\n' + b' ' * len(before.expandtabs()) + b'^\n').decode("ascii", "backslashreplace")
+            before = text[start:pos].rsplit(b'\n', 1)[-1].decode("ascii", "backslashreplace")
+            after = text[pos:end].split(b'\n', 1)[0].decode("ascii", "backslashreplace")
+            return before + after + '\n' + ' ' * len(before.expandtabs()) + '^\n'
 
     def match_examples(self, parse_fn: 'Callable[[str], Tree]',
                              examples: Union[Mapping[T, Iterable[str]], Iterable[Tuple[T, Iterable[str]]]],

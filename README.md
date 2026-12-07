@@ -89,6 +89,10 @@ Lark is great at handling ambiguity. Here is the result of parsing the phrase "f
 [Read the code here](https://github.com/lark-parser/lark/tree/master/examples/fruitflies.py), and see [more examples here](https://lark-parser.readthedocs.io/en/latest/examples/index.html).
 
 
+Run it now, within your browser:
+
+https://env.now/bash+python/gh/lark-parser/lark?entrypoint=bootup.run
+
 ## List of main features
 
  - Builds a parse-tree (AST) automagically, based on the structure of the grammar

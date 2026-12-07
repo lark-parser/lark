@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+
+# Run the calculator example's finite built-in demonstration.
+PYTHONPATH=. exec python3 - <<'PY'
+from examples.calc import test
+
+test()
+PY

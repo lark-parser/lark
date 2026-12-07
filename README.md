@@ -91,7 +91,7 @@ Lark is great at handling ambiguity. Here is the result of parsing the phrase "f
 
 Run it now, within your browser:
 
-https://env.now/bash+python/gh/lark-parser/lark?entrypoint=bootup.run
+[![Run now on env.now](https://env.now/badges/run-now.svg)](https://env.now/bash+python/gh/lark-parser/lark?entrypoint=bootup.run)
 
 ## List of main features
 

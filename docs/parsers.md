@@ -64,9 +64,11 @@ This is an improvement to LALR(1) that is unique to Lark.
 
 Due to having only a lookahead of one token, LALR is limited in its ability to choose between rules, when they both match the input.
 
-Several grammar paths can share a LALR state. The contextual lexer picks from the terminals in that state. A terminal can trigger a reduction there and then be rejected once the parser consults the rest of the current stack.
+The contextual lexer considers the terminals listed for the current LALR state. Several grammar paths can share that state. A terminal may be listed there because it triggers a reduction, yet be rejected in the state reached after the reduction.
 
-If two terminals match the same text, compare `InteractiveParser.choices()`, which shows the actions in the current state, with `InteractiveParser.accepts()`, which checks which tokens can advance the current stack. If the collision occurs at a shared reduction, give each path its own production before the competing terminals. A rule alias can give both productions the same tree node name.
+If two terminals match the same text, use `InteractiveParser.choices()` to inspect the current state's action table. Use `InteractiveParser.accepts()` to see which terminal types can actually advance the parser. It tries each candidate on a copy of the parser state, using the current stack to follow any reductions. This costs more than looking up the action table.
+
+If both paths use the same production immediately before the competing terminals, give each path its own production. A rule alias can give both productions the same tree node name.
 
 Tips for writing a conforming grammar:
 

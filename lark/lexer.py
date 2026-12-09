@@ -691,7 +691,7 @@ class BasicLexer(AbstractBasicLexer):
             ignored = type_ in self.ignore_types
             t = None
             if not ignored or type_ in self.callback:
-                t = Token(type_, value, line_ctr.char_pos, line_ctr.line, line_ctr.column)
+                t = Token._future_new(type_, value, line_ctr.char_pos, line_ctr.line, line_ctr.column)
             line_ctr.feed(value, type_ in self.newline_types)
             if t is not None:
                 t.end_line = line_ctr.line

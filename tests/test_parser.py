@@ -1509,6 +1509,44 @@ def _make_parser_test(LEXER, PARSER):
             x = g.parse("[1]")
             self.assertSequenceEqual(x.children, [Tree('sep', ['1'])])
 
+        def test_template_expression_arguments(self):
+            grammar = """
+                start: "[" _sep{%s, ","} "]"
+                _sep{item, delim}: item | _sep{item, delim} delim item
+                A: "a"
+                B: "b"
+                C: "c"
+            """
+            for choice in ('A B | C', '(A B | C)'):
+                g = _Lark(grammar % choice)
+                self.assertEqual(g.parse('[ab,c,ab]').children, ['a', 'b', 'c', 'a', 'b'])
+
+        def test_template_expression_argument_identity(self):
+            g = _Lark("""
+                start: "x" pair{(A B) C} | "x" pair{A B C} | "y" pair{"a" B C}
+                pair{x}: x
+                A: "a"
+                B: "b"
+                C: "c"
+            """)
+            self.assertEqual(g.parse('xabc').children, [Tree('pair', ['a', 'b', 'c'])])
+            self.assertEqual(g.parse('yabc').children, [Tree('pair', ['b', 'c'])])
+
+        def test_template_expression_argument_substitution(self):
+            g = _Lark("""
+                start: outer{A} outer{B}
+                outer{x}: pair{x C | D}
+                pair{y}: y y
+                A: "a"
+                B: "b"
+                C: "c"
+                D: "d"
+            """)
+            self.assertEqual(g.parse('acddbc').children, [
+                Tree('outer', [Tree('pair', ['a', 'c', 'd'])]),
+                Tree('outer', [Tree('pair', ['d', 'b', 'c'])]),
+            ])
+
         def test_templates_recursion(self):
             g = _Lark(r"""
                        start: "[" _sep{NUMBER, ","} "]"

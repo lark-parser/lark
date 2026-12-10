@@ -156,8 +156,13 @@ RULES = {
     'range': ['STRING _DOTDOT STRING'],
 
     'template_usage': ['nonterminal _LBRACE _template_args _RBRACE'],
-    '_template_args': ['value',
-                       '_template_args _COMMA value'],
+    '_template_args': ['template_arg',
+                       '_template_args _COMMA template_arg'],
+    'template_arg': ['_template_arg_choices'],
+    '_template_arg_choices': ['template_arg_seq',
+                              '_template_arg_choices _OR template_arg_seq',
+                              '_template_arg_choices _NL_OR template_arg_seq'],
+    '?template_arg_seq': ['expr _expansion'],
 
     'term': ['TERMINAL _COLON expansions _NL',
              'TERMINAL _DOT NUMBER _COLON expansions _NL'],
@@ -500,7 +505,9 @@ class _ReplaceSymbols(Transformer_InPlace):
 
     def value(self, c):
         if len(c) == 1 and isinstance(c[0], Symbol) and c[0].name in self.names:
-            return self.names[c[0].name]
+            arg = self.names[c[0].name]
+            # Each use of an expression is compiled in place.
+            return deepcopy(arg) if isinstance(arg, Tree) else arg
         return self.__default__('value', c, None)
 
     def template_usage(self, c):
@@ -517,11 +524,24 @@ class ApplyTemplates(Transformer_InPlace):
         self.rule_defs = rule_defs
         self.replacer = _ReplaceSymbols()
         self.created_templates = set()
+        self.expression_ids = {}
+
+    def _argument_name(self, arg):
+        if isinstance(arg, Symbol):
+            return arg.name
+        # Symbol equality ignores filtering, but a literal and a named terminal
+        # matching the same text can produce different parse trees.
+        filters = tuple(t.filter_out for t in arg.scan_values(lambda v: isinstance(v, Terminal)))
+        key = (arg, filters)
+        index = self.expression_ids.setdefault(key, len(self.expression_ids))
+        return '__template_arg_%d' % index
 
     def template_usage(self, c):
+        if isinstance(c[0], Tree):
+            raise GrammarError("An expression cannot be used as a template name")
         name = c[0].name
         args = c[1:]
-        result_name = "%s{%s}" % (name, ",".join(a.name for a in args))
+        result_name = "%s{%s}" % (name, ",".join(self._argument_name(a) for a in args))
         if result_name not in self.created_templates:
             self.created_templates.add(result_name)
             (_n, params, tree, options) ,= (t for t in self.rule_defs if t[0] == name)
@@ -914,6 +934,18 @@ class PrepareGrammar(Transformer_InPlace):
 
     def nonterminal(self, name):
         return NonTerminal(name.value)
+
+    def template_arg_seq(self, *items):
+        return ST('expansion', list(items))
+
+    def template_arg(self, *choices):
+        if len(choices) == 1 and choices[0].data == 'value':
+            return choices[0]
+        tree = ST('expansions', [ST('expansion', [choice]) for choice in choices])
+        SimplifyRule_Visitor().visit(tree)
+        if len(tree.children) == 1 and len(tree.children[0].children) == 1:
+            return tree.children[0].children[0]
+        return tree
 
 
 def _find_used_symbols(tree):

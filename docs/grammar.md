@@ -92,11 +92,14 @@ Use syntax:
 some_rule: my_template{arg1, arg2, ...}
 ```
 
+Arguments can also be EBNF expressions, including sequences and choices.
+
 Example:
 ```javascript
 _separated{x, sep}: x (sep x)*  // Define a sequence of 'x sep x sep x ...'
 
 num_list: "[" _separated{NUMBER, ","} "]"   // Will match "[1, 2, 3]" etc.
+mixed_list: "[" _separated{NUMBER | NAME, ","} "]"
 ```
 
 ### Priority

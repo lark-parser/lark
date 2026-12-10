@@ -316,6 +316,33 @@ class TestParsers(unittest.TestCase):
         r = g.parse("xx")
         self.assertEqual( r.children, ["<c>"] )
 
+    def test_embedded_transformer_can_skip_tokens(self):
+        class T(Transformer):
+            def WORD(self, token):
+                return token.update(value=token.upper())
+
+            def start(self, children):
+                return str(children[0]) + "!"
+
+        grammar = 'start: WORD\nWORD: "x"'
+        for lexer in ('basic', 'contextual'):
+            with self.subTest(lexer=lexer):
+                self.assertEqual(
+                    Lark(grammar, parser='lalr', lexer=lexer, transformer=T()).parse('x'),
+                    'X!',
+                )
+                self.assertEqual(
+                    Lark(grammar, parser='lalr', lexer=lexer, transformer=T(visit_tokens=False)).parse('x'),
+                    'x!',
+                )
+                self.assertEqual(
+                    Lark(
+                        grammar, parser='lalr', lexer=lexer, transformer=T(visit_tokens=False),
+                        lexer_callbacks={'WORD': lambda token: token.update(value='y')},
+                    ).parse('x'),
+                    'y!',
+                )
+
     def test_embedded_transformer_inplace(self):
         @v_args(tree=True)
         class T1(Transformer_InPlace):

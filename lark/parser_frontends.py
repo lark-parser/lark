@@ -248,6 +248,8 @@ def _validate_frontend_args(parser, lexer) -> None:
 
 
 def _get_lexer_callbacks(transformer, terminals):
+    if not getattr(transformer, '__visit_tokens__', True):
+        return {}
     result = {}
     for terminal in terminals:
         callback = getattr(transformer, terminal.name, None)

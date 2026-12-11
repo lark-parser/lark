@@ -312,6 +312,15 @@ class TestCacheFile(TestCase):
             f.write(b'data')
         self.assertEqual(stat.S_IMODE(os.stat(self.cache_fn).st_mode) & 0o077, 0)
 
+    def test_load_refuses_other_users_file(self):
+        # We can't chown to another user without privileges, so fake the mismatch.
+        with open(self.cache_fn, 'wb') as f:
+            f.write(b'data')
+        os.chmod(self.cache_fn, 0o600)
+        with patch('os.geteuid', return_value=os.geteuid() + 1):
+            with self.assertRaises(PermissionError):
+                FS.open(self.cache_fn, 'rb').close()
+
     def test_load_refuses_group_or_world_writable(self):
         with open(self.cache_fn, 'wb') as f:
             f.write(b'data')

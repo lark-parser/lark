@@ -134,6 +134,9 @@ class ParsingFrontend(Serialize):
             return cls(self.lexer, None)
         if isinstance(text, (str, bytes, TextSlice)):
             return cls.from_text(self.lexer, text)
+        if not isinstance(self.lexer_conf.lexer_type, type):
+            raise TypeError("Input must be str, bytes or TextSlice, unless a custom lexer class is used. Got %s"
+                            % type(text).__name__)
         return cls.from_custom_input(self.lexer, text)
 
     def parse(self, text: Optional[LarkInput], start=None, on_error=None):

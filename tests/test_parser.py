@@ -67,6 +67,14 @@ class TestParsers(unittest.TestCase):
         l2 = g.parse('(a,b,c,*x)')
         assert l == l2, '%s != %s' % (l.pretty(), l2.pretty())
 
+    def test_error_context_bytes(self):
+        parser = Lark(r'start: /[\x80-\xff]+/ "\t" "!"', parser='lalr', use_bytes=True)
+        text = b'\xff\xfe\xfd\t?\x80'
+        with self.assertRaises(UnexpectedCharacters) as cm:
+            parser.parse(text)
+        self.assertEqual(cm.exception.get_context(text),
+                         '\\xff\\xfe\\xfd\t?\\x80\n' + ' ' * 16 + '^\n')
+
     def test_infinite_recurse(self):
         g = """start: a
                a: a | "a"

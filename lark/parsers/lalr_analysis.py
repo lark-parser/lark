@@ -13,7 +13,7 @@ from ..utils import classify, classify_bool, bfs, fzset, Enumerator, logger
 from ..exceptions import GrammarError
 
 from .grammar_analysis import GrammarAnalyzer, Terminal, LR0ItemSet, RulePtr, State
-from ..grammar import Rule, Symbol
+from ..grammar import NonTerminal, Rule, Symbol
 from ..common import ParserConf
 
 ###{standalone
@@ -326,7 +326,52 @@ class LALR_Analyzer(GrammarAnalyzer):
         else:
             self.parse_table = IntParseTable.from_ParseTable(_parse_table)
 
+    def check_cyclic_rules(self) -> None:
+        # Build effective unit-derivation graph: A -> B when rule A -> alpha B beta
+        # has all symbols in alpha and beta nullable. Any cycle A =>+ A yields a cyclic
+        # grammar that LALR cannot parse, even when rule priorities mask conflicts.
+        unit_graph: Dict[NonTerminal, Set[NonTerminal]] = defaultdict(set)
+        for origin, rules in self.rules_by_origin.items():
+            for rule in rules:
+                exp = rule.expansion
+                non_nullable = [sym for sym in exp if sym not in self.NULLABLE]
+                if not non_nullable:
+                    for sym in exp:
+                        if isinstance(sym, NonTerminal):
+                            unit_graph[origin].add(sym)
+                elif len(non_nullable) == 1:
+                    sym = non_nullable[0]
+                    if isinstance(sym, NonTerminal):
+                        unit_graph[origin].add(sym)
+
+        visit_state: Dict[NonTerminal, int] = {}
+        path: List[NonTerminal] = []
+        for start_node in list(unit_graph):
+            if visit_state.get(start_node, 0) != 0:
+                continue
+            stack: List[Tuple[NonTerminal, Iterator[NonTerminal]]] = [
+                (start_node, iter(unit_graph[start_node]))
+            ]
+            visit_state[start_node] = 1
+            path.append(start_node)
+            while stack:
+                node, neighbors = stack[-1]
+                nxt = next(neighbors, None)
+                if nxt is None:
+                    visit_state[node] = 2
+                    stack.pop()
+                    path.pop()
+                elif visit_state.get(nxt, 0) == 1:
+                    cycle_start = path.index(nxt)
+                    cycle = ' -> '.join(str(n) for n in path[cycle_start:] + [nxt])
+                    raise GrammarError('Cyclic grammar rule detected: %s' % cycle)
+                elif visit_state.get(nxt, 0) == 0:
+                    visit_state[nxt] = 1
+                    path.append(nxt)
+                    stack.append((nxt, iter(unit_graph.get(nxt, ()))))
+
     def compute_lalr(self):
+        self.check_cyclic_rules()
         self.compute_lr0_states()
         self.compute_reads_relations()
         self.compute_includes_lookback()

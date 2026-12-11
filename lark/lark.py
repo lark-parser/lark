@@ -101,21 +101,18 @@ class LarkOptions(Serialize):
             Cache the results of the Lark grammar analysis, for x2 to x3 faster loading. LALR only for now.
 
             - When ``False``, does nothing (default)
-            - When ``True``, caches to a temporary file in the local directory
+            - When ``True``, caches to a file in the system temporary directory
             - When given a string, caches to the path pointed by the string
     cache_grammar
             For use with ``cache`` option. When ``True``, the unanalyzed grammar is also included in the cache.
             Useful for classes that require the ``Lark.grammar`` to be present (e.g. Reconstructor).
             (default= ``False``)
     unguarded_cache
-            For use with ``cache`` option. By default, Lark won't read a cache file that is a symlink, a hard link
-            or not a regular file, that belongs to another user, or that other users can write to, and rebuilds
-            the parser instead. Saving writes a new file next to the cache path and renames it into place, so
-            whatever was there is replaced rather than written through.
-            When ``True``, both are skipped and the cache file is opened directly. Useful when the cache file is
-            shared on purpose, or lives on a filesystem that doesn't report ownership or permissions. The cache is
-            a pickle, so loading it can run arbitrary code. Only set this when everyone who can write to the cache
-            path is trusted.
+            When True, skips safety mechanisms for the cache file.  Useful when the cache file is shared on purpose,
+            or lives on a filesystem that doesn't report ownership or permissions. Only set this when everyone who
+            can write to the cache path is trusted. The cache is a pickle, so loading it can run arbitrary code.
+            By default, Lark refuses to read a cache file that is a symlink, a hard link or not a regular file,
+            that belongs to another user, or that other users can write to.
             (default= ``False``)
     regex
             When True, uses the ``regex`` module instead of the stdlib ``re``.

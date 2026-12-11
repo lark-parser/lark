@@ -34,6 +34,35 @@ For example, we can use character classes to match PEP-3131 compliant Python ide
     'வணக்கம்'
 
 
+Securing the cache
+^^^^^^^^^^^^^^^^^^
+
+The parser cache (enabled with the ``cache`` option) is a pickle file, so loading it can run arbitrary code.
+
+When ``cache=True`` it is stored in the system's temporary directory under a predictable name.
+Without protection, another user on the same machine could potentially place a file there and have Lark load it.
+
+The same applies to a cache path that you choose (``cache="my.cache"``).
+
+To prevent this, Lark refuses to load a cache file that is a symlink, a hard link or not a regular file, that
+belongs to another user, or whose permissions let other users write to it. It builds the parser from the grammar
+instead, as if there were no cache. When saving, Lark writes a new file that only its owner can read and moves it
+into place, instead of writing into whatever is already at the cache path.
+
+These protections rely on POSIX ownership and permissions. On Windows, Lark only checks that the cache is a regular file.
+
+To disable the cache protection, pass ``unguarded_cache=True`` both where it is saved and where it is loaded.
+Use caution! Disable it only when everyone who can write to the cache path is trusted.
+
+A refused cache file is reported as a warning on Lark's logger, which is silent by default:
+
+::
+
+    import logging
+    from lark import logger
+    logger.setLevel(logging.WARNING)
+
+
 Tree
 ----
 

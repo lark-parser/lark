@@ -439,6 +439,14 @@ class TestCacheFilePortable(TestCase):
         self.assertEqual(load_grammar.call_count, 0)
         self.assertEqual(parser.parse('a'), Tree('start', []))
 
+    def test_unguarded_cache_is_the_callers_on_a_cache_hit(self):
+        g = 'start: "a"'
+        Lark(g, parser='lalr', cache=self.cache_fn)
+        with patch.object(lark_module, 'load_grammar', wraps=lark_module.load_grammar) as load_grammar:
+            parser = Lark(g, parser='lalr', cache=self.cache_fn, unguarded_cache=True)
+        self.assertEqual(load_grammar.call_count, 0)
+        self.assertTrue(parser.options.unguarded_cache)
+
     def test_cache_true_miss_then_hit(self):
         # cache=True uses a file in the temp dir; point that at our own directory.
         g = 'start: "a"'

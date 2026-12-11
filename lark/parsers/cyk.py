@@ -8,7 +8,7 @@
 from collections import defaultdict
 import itertools
 
-from ..exceptions import ParseError
+from ..exceptions import GrammarError, ParseError
 from ..lexer import Token
 from ..tree import Tree
 from ..grammar import Terminal as T, NonTerminal as NT, Symbol
@@ -288,8 +288,41 @@ def _bin(g):
     return Grammar(new_rules)
 
 
+def _check_unit_cycles(g):
+    """Raises GrammarError if unit rules in 'g' form a cycle."""
+    unit_graph = defaultdict(set)
+    for rule in g.rules:
+        if len(rule.rhs) == 1 and isinstance(rule.rhs[0], NT):
+            unit_graph[rule.lhs].add(rule.rhs[0])
+
+    visit_state = {}
+    path = []
+    for start_node in list(unit_graph):
+        if visit_state.get(start_node, 0) != 0:
+            continue
+        stack = [(start_node, iter(unit_graph[start_node]))]
+        visit_state[start_node] = 1
+        path.append(start_node)
+        while stack:
+            node, neighbors = stack[-1]
+            nxt = next(neighbors, None)
+            if nxt is None:
+                visit_state[node] = 2
+                stack.pop()
+                path.pop()
+            elif visit_state.get(nxt, 0) == 1:
+                cycle_start = path.index(nxt)
+                cycle = ' -> '.join(str(n) for n in path[cycle_start:] + [nxt])
+                raise GrammarError('Cyclic grammar rule detected: %s' % cycle)
+            elif visit_state.get(nxt, 0) == 0:
+                visit_state[nxt] = 1
+                path.append(nxt)
+                stack.append((nxt, iter(unit_graph.get(nxt, ()))))
+
+
 def _unit(g):
     """Applies the UNIT rule to 'g' (see top comment)."""
+    _check_unit_cycles(g)
     nt_unit_rule = get_any_nt_unit_rule(g)
     while nt_unit_rule:
         g = _remove_unit_rule(g, nt_unit_rule)

@@ -1547,6 +1547,26 @@ def _make_parser_test(LEXER, PARSER):
                 Tree('outer', [Tree('pair', ['d', 'b', 'c'])]),
             ])
 
+        def test_template_substituted_argument_identity(self):
+            g = _Lark("""
+                start: outer{A B}
+                outer{x}: pair{x C} | pair{A B C}
+                pair{y}: y
+                A: "a"
+                B: "b"
+                C: "c"
+            """)
+            self.assertEqual(g.parse('abc').children, [Tree('outer', [Tree('pair', ['a', 'b', 'c'])])])
+
+        def test_template_argument_choice_keeps_literal_filter(self):
+            g = _Lark("""
+                start: "x" pair{"a" | A} | "y" pair{A}
+                pair{arg}: arg
+                A: "a"
+            """)
+            self.assertEqual(g.parse('xa').children, [Tree('pair', [])])
+            self.assertEqual(g.parse('ya').children, [Tree('pair', ['a'])])
+
         def test_templates_recursion(self):
             g = _Lark(r"""
                        start: "[" _sep{NUMBER, ","} "]"

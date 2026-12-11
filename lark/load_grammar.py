@@ -11,7 +11,7 @@ from ast import literal_eval
 from contextlib import suppress
 from typing import List, Tuple, Union, Callable, Dict, Optional, Sequence, Generator
 
-from .utils import bfs, logger, classify_bool, is_id_continue, is_id_start, bfs_all_unique, small_factors, OrderedSet, Serialize
+from .utils import bfs, logger, classify_bool, is_id_continue, is_id_start, small_factors, OrderedSet, Serialize
 from .lexer import Token, TerminalDef, PatternStr, PatternRE, Pattern
 
 from .parse_tree_builder import ParseTreeBuilder
@@ -19,7 +19,7 @@ from .parser_frontends import ParsingFrontend
 from .common import LexerConf, ParserConf
 from .grammar import RuleOptions, Rule, Terminal, NonTerminal, Symbol, TOKEN_DEFAULT_PRIORITY
 from .utils import classify, dedup_list
-from .exceptions import GrammarError, UnexpectedCharacters, UnexpectedToken, ParseError, UnexpectedInput
+from .exceptions import GrammarError, UnexpectedCharacters, UnexpectedToken, UnexpectedInput
 
 from .tree import Tree, SlottedTree as ST
 from .visitors import Transformer, Visitor, v_args, Transformer_InPlace, Transformer_NonRecursive
@@ -386,6 +386,9 @@ class EBNF_to_BNF(Transformer_InPlace):
 
 class SimplifyRule_Visitor(Visitor):
 
+    def __init__(self, dedup=dedup_list):
+        self.dedup = dedup
+
     @staticmethod
     def _flatten(tree: Tree):
         while tree.expand_kids_by_data(tree.data):
@@ -409,7 +412,7 @@ class SimplifyRule_Visitor(Visitor):
                 tree.data = 'expansions'
                 tree.children = [self.visit(ST('expansion', [option if i == j else other
                                                              for j, other in enumerate(tree.children)]))
-                                 for option in dedup_list(child.children)]
+                                 for option in self.dedup(child.children)]
                 self._flatten(tree)
                 break
 
@@ -426,7 +429,7 @@ class SimplifyRule_Visitor(Visitor):
         self._flatten(tree)
         # Ensure all children are unique
         if len(set(tree.children)) != len(tree.children):
-            tree.children = dedup_list(tree.children)   # dedup is expensive, so try to minimize its use
+            tree.children = self.dedup(tree.children)   # dedup is expensive, so try to minimize its use
 
 
 class RuleTreeToText(Transformer):
@@ -525,15 +528,35 @@ class ApplyTemplates(Transformer_InPlace):
         self.replacer = _ReplaceSymbols()
         self.created_templates = set()
         self.expression_ids = {}
+        self.simplify_argument = SimplifyRule_Visitor(self._dedup_choices)
+
+    def template_arg(self, choices):
+        # Normalize after substituting enclosing template parameters.
+        if len(choices) == 1 and isinstance(choices[0], Symbol):
+            return choices[0]
+        tree = ST('expansions', [ST('expansion', [choice]) for choice in choices])
+        self.simplify_argument.visit(tree)
+        if len(tree.children) == 1 and len(tree.children[0].children) == 1:
+            return tree.children[0].children[0]
+        return tree
+
+    @staticmethod
+    def _expression_key(arg):
+        # Symbol equality ignores filtering, but a literal and a named terminal
+        # matching the same text can produce different parse trees.
+        filters = tuple(t.filter_out for t in arg.scan_values(lambda v: isinstance(v, Terminal)))
+        return arg, filters
+
+    def _dedup_choices(self, choices):
+        unique = {}
+        for choice in choices:
+            unique.setdefault(self._expression_key(choice), choice)
+        return list(unique.values())
 
     def _argument_name(self, arg):
         if isinstance(arg, Symbol):
             return arg.name
-        # Symbol equality ignores filtering, but a literal and a named terminal
-        # matching the same text can produce different parse trees.
-        filters = tuple(t.filter_out for t in arg.scan_values(lambda v: isinstance(v, Terminal)))
-        key = (arg, filters)
-        index = self.expression_ids.setdefault(key, len(self.expression_ids))
+        index = self.expression_ids.setdefault(self._expression_key(arg), len(self.expression_ids))
         return '__template_arg_%d' % index
 
     def template_usage(self, c):
@@ -938,15 +961,6 @@ class PrepareGrammar(Transformer_InPlace):
     def template_arg_seq(self, *items):
         return ST('expansion', list(items))
 
-    def template_arg(self, *choices):
-        if len(choices) == 1 and choices[0].data == 'value':
-            return choices[0]
-        tree = ST('expansions', [ST('expansion', [choice]) for choice in choices])
-        SimplifyRule_Visitor().visit(tree)
-        if len(tree.children) == 1 and len(tree.children[0].children) == 1:
-            return tree.children[0].children[0]
-        return tree
-
 
 def _find_used_symbols(tree):
     assert tree.data == 'expansions'
@@ -1023,35 +1037,19 @@ def _error_repr(error):
     else:
         return str(error)
 
-def _search_interactive_parser(interactive_parser, predicate):
-    def expand(node):
-        path, p = node
-        for choice in p.choices():
-            t = Token(choice, '')
-            try:
-                new_p = p.feed_token(t)
-            except ParseError:    # Illegal
-                pass
-            else:
-                yield path + (choice,), new_p
-
-    for path, p in bfs_all_unique([((), interactive_parser)], expand):
-        if predicate(p):
-            return path, p
-
 def find_grammar_errors(text: str, start: str='start') -> List[Tuple[UnexpectedInput, str]]:
+    parser = _get_parser()
     errors = []
     def on_error(e):
         errors.append((e, _error_repr(e)))
 
-        # recover to a new line
-        token_path, _ = _search_interactive_parser(e.interactive_parser.as_immutable(), lambda p: '_NL' in p.choices())
-        for token_type in token_path:
-            e.interactive_parser.feed_token(Token(token_type, ''))
+        # The partial tree is discarded. Start a new statement at the current
+        # lexer position so later diagnostics retain their original locations.
+        e.interactive_parser = parser.parser.parse_interactive(e.interactive_parser.lexer_thread, start)
         e.interactive_parser.feed_token(Token('_NL', '\n'))
         return True
 
-    _tree = _get_parser().parse(text + '\n', start, on_error=on_error)
+    parser.parse(text + '\n', start, on_error=on_error)
 
     errors_by_line = classify(errors, lambda e: e[0].line)
     errors = [el[0] for el in errors_by_line.values()]      # already sorted

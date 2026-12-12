@@ -2,7 +2,7 @@ import inspect
 import textwrap
 from unittest import TestCase, main
 
-from lark import Lark
+from lark import Lark, Token
 from lark.indenter import PythonIndenter
 from lark.exceptions import UnexpectedCharacters, UnexpectedToken, ParseError
 
@@ -313,6 +313,23 @@ class TestPythonParser(TestCase):
             return [(i, j) async for i in first() if i async for j in second() if j]
         """)
         self.python_parser.parse(async_comprehension, start="file_input")
+
+    def test_lambda_positional_only_parameters(self):
+        cases = [
+            "lambda x, /: x",
+            "lambda x, /,: x",
+            "lambda x, /, y=1: x + y",
+            "lambda x=8 / 2, /: x / 2",
+            "lambda x, y=1, /, z=2, *, flag=True: (x, y, z, flag)",
+            "lambda x, /, *args, **kwargs: (x, args, kwargs)",
+        ]
+        for case in cases:
+            with self.subTest(case=case):
+                compile(case, "<lambda>", "eval")
+                file_tree = self.python_parser.parse(case + "\n", start="file_input")
+                params, = file_tree.find_data("lambda_params")
+                self.assertEqual([token.value for token in params.children
+                                  if isinstance(token, Token) and token.type == "SLASH"], ["/"])
 
     def test_assign_to_variable_named_match(self):
         text = textwrap.dedent("""

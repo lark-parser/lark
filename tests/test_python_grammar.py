@@ -293,6 +293,41 @@ class TestPythonParser(TestCase):
             with self.assertRaises(ParseError):
                 self.python_parser.parse(case, start="file_input")
 
+    def test_except_star_clauses(self):
+        text = textwrap.dedent("""\
+        try:
+            run()
+        except* ValueError as errors:
+            handle(errors)
+        except* (TypeError, OSError):
+            pass
+        else:
+            succeed()
+        finally:
+            cleanup()
+        """)
+        tree = self.python_parser.parse(text, start="file_input")
+        handlers = list(tree.find_data("except_star_clause"))
+        self.assertEqual(len(handlers), 2)
+        self.assertFalse(list(tree.find_data("except_clause")))
+
+    def test_except_clauses(self):
+        text = "try: pass\nexcept ValueError as error: pass\nexcept: pass\n"
+        tree = self.python_parser.parse(text, start="file_input")
+        self.assertEqual(len(list(tree.find_data("except_clause"))), 2)
+        self.assertFalse(list(tree.find_data("except_star_clause")))
+
+    def test_invalid_except_star_clauses(self):
+        cases = (
+            "except*: pass\n",
+            "except* ValueError: pass\nexcept TypeError: pass\n",
+            "except ValueError: pass\nexcept* TypeError: pass\n",
+        )
+        for handlers in cases:
+            with self.subTest(handlers=handlers):
+                with self.assertRaises(UnexpectedToken):
+                    self.python_parser.parse("try: pass\n" + handlers, start="file_input")
+
     def test_comprehensions_with_interleaved_filters(self):
         clauses = (
             "for i in range(3) if i > 0 if i < 3 "

@@ -288,6 +288,18 @@ class TestPythonParser(TestCase):
         for case in valid_match_statements:
             self._test_parsed_is_file_containing_only_this_statement(case, "match_stmt")
 
+    def test_match_tuple_subject(self):
+        for subject in ("x, y", "x, y,", "x,", "*items,", "x, *items"):
+            with self.subTest(subject=subject):
+                text = f"match {subject}:\n    case _:\n        pass\n"
+                tree = self.python_parser.parse(text, start="file_input")
+                self.assertEqual(tree.children[0].children[0].data, "tuple")
+
+    def test_match_rejects_bare_starred_subject(self):
+        text = "match *items:\n    case _:\n        pass\n"
+        with self.assertRaises(UnexpectedToken):
+            self.python_parser.parse(text, start="file_input")
+
     def test_invalid_match_statement(self):
         for case in invalid_match_statements:
             with self.assertRaises(ParseError):

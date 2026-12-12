@@ -104,7 +104,8 @@ with_stmt: "with" with_items ":" suite
 with_items: with_item ("," with_item)*
 with_item: test ["as" name]
 
-match_stmt: "match" test ":" _NEWLINE _INDENT case+ _DEDENT
+match_stmt: "match" match_subject ":" _NEWLINE _INDENT case+ _DEDENT
+?match_subject: test | _tuple_inner -> tuple
 
 case: "case" pattern ["if" test] ":" suite
 

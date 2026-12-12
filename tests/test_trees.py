@@ -8,6 +8,7 @@ import copy
 import pickle
 import functools
 
+from lark import Lark
 from lark.tree import Tree
 from lark.lexer import Token
 from lark.visitors import Visitor, Visitor_Recursive, Transformer, Interpreter, visit_children_decor, v_args, Discard, Transformer_InPlace, \
@@ -29,6 +30,28 @@ class TestTrees(TestCase):
 
     def test_copy(self):
         assert self.tree1 == copy.copy(self.tree1)
+
+    def test_tree_copy_preserves_source_positions(self):
+        parser = Lark('start: INT\n%import common.INT', propagate_positions=True)
+        tree = parser.parse('42')
+        clone = tree.copy()
+
+        self.assertIsNot(clone, tree)
+        self.assertEqual(clone, tree)
+        self.assertEqual((clone.meta.start_pos, clone.meta.end_pos), (0, 2))
+        self.assertEqual((clone.meta.line, clone.meta.end_column), (1, 3))
+
+    def test_tree_copy_preserves_subclass_constructor(self):
+        class CustomTree(Tree):
+            def __init__(self, data, children):
+                super().__init__(data, children)
+
+        tree = CustomTree('custom', [Token('INT', '42')])
+        tree.meta.line = 7
+
+        clone = tree.copy()
+        self.assertIsInstance(clone, CustomTree)
+        self.assertEqual(clone.meta.line, 7)
 
     def test_deepcopy(self):
         assert self.tree1 == copy.deepcopy(self.tree1)

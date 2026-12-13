@@ -33,6 +33,39 @@ class TestLexer(TestCase):
         self.assertIs(cloned[0].value, cloned[2])
         self.assertIsNot(cloned[0].value, value)
 
+    def test_token_deepcopy_subclass_constructor(self):
+        class ValueToken(Token):
+            def __new__(cls, value):
+                return super().__new__(cls, 'PAYLOAD', value, 0, 1, 1, 1, 8, 7)
+
+        value = {'items': [1]}
+        token = ValueToken(value)
+        cloned = deepcopy(Tree('start', [token])).children[0]
+        # Token deepcopy has historically returned a base Token, without
+        # invoking a subclass's possibly incompatible constructor.
+        self.assertIs(type(cloned), Token)
+        self.assertEqual(str.__str__(cloned), str.__str__(token))
+        self.assertEqual((cloned.start_pos, cloned.line, cloned.column,
+                          cloned.end_line, cloned.end_column, cloned.end_pos),
+                         (0, 1, 1, 1, 8, 7))
+        cloned.value['items'].append(2)
+        self.assertEqual(value, {'items': [1]})
+
+    def test_token_deepcopy_subclass_display(self):
+        class DisplayToken(Token):
+            def __str__(self):
+                return 'display:' + str.__str__(self)
+
+        value = {'items': [1]}
+        token = DisplayToken('PAYLOAD', value)
+        snapshot = str.__str__(token)
+        value['items'].append(2)
+        cloned = deepcopy(token)
+        self.assertEqual(str.__str__(cloned), snapshot)
+        self.assertIs(type(cloned), Token)
+        cloned.value['items'].append(3)
+        self.assertEqual(value, {'items': [1, 2]})
+
     def test_token_deepcopy_cyclic_value(self):
         value = []
         token = Token('PAYLOAD', value)

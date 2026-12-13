@@ -266,8 +266,8 @@ class Token(str):
         return 'Token(%r, %r)' % (self.type, self.value)
 
     def __deepcopy__(self, memo):
-        result = self.__class__(self.type, str(self), self.start_pos, self.line, self.column,
-                                self.end_line, self.end_column, self.end_pos)
+        result = Token(self.type, str.__str__(self), self.start_pos, self.line, self.column,
+                       self.end_line, self.end_column, self.end_pos)
         memo[id(self)] = result
         result.value = deepcopy(self.value, memo)
         return result

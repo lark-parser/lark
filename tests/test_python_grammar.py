@@ -314,6 +314,19 @@ class TestPythonParser(TestCase):
         """)
         self.python_parser.parse(async_comprehension, start="file_input")
 
+    def test_annotated_assignment_tuple(self):
+        for value in ("1, 2", "1,", "1, *others"):
+            with self.subTest(value=value):
+                tree = self.python_parser.parse(f"point: tuple = {value}\n", start="file_input")
+                assignment = next(tree.find_data("annassign"))
+                self.assertEqual(assignment.children[-1].data, "tuple")
+
+    def test_annotated_assignment_yield(self):
+        code = "def f():\n    value: int = yield 1\n"
+        tree = self.python_parser.parse(code, start="file_input")
+        assignment = next(tree.find_data("annassign"))
+        self.assertEqual(assignment.children[-1].data, "yield_expr")
+
     def test_assign_to_variable_named_match(self):
         text = textwrap.dedent("""
         match = re.match(pattern, string)

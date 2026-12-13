@@ -441,7 +441,7 @@ class Lark(Serialize, Generic[_Return_T]):
             terminals_to_keep = set()
 
         # Compile the EBNF grammar into BNF
-        self.terminals, self.rules, self.ignore_tokens = self.grammar.compile(self.options.start, terminals_to_keep)
+        self.terminals, self.rules, self.ignore_tokens = self._compile_grammar(terminals_to_keep)
 
         if self.options.edit_terminals:
             for t in self.terminals:
@@ -490,6 +490,13 @@ class Lark(Serialize, Generic[_Return_T]):
 
     if __doc__:
         __doc__ += "\n\n" + LarkOptions.OPTIONS_DOC
+
+    def _compile_grammar(self, terminals_to_keep: Collection[str]) -> Tuple[List[TerminalDef], List[Rule], List[str]]:
+        # Removing empty steps can change which derivation wins a tie.
+        # Only do it when Earley is asked for all derivations.
+        options = self.options
+        remove_empty_steps = options.parser == 'earley' and options.ambiguity in ('explicit', 'forest')
+        return self.grammar.compile(options.start, terminals_to_keep, remove_empty_steps=remove_empty_steps)
 
     def _build_lexer(self, dont_ignore: bool=False) -> BasicLexer:
         lexer_conf = self.lexer_conf

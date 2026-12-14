@@ -135,9 +135,10 @@ class Tree(Generic[_Leaf_T]):
         return hash((self.data, tuple(self.children)))
 
     def iter_subtrees(self) -> 'Iterator[Tree[_Leaf_T]]':
-        """Depth-first iteration.
+        """Bottom-up iteration.
 
-        Iterates over all the subtrees, never returning to the same node twice (Lark's parse-tree is actually a DAG).
+        Iterates over all the subtrees, returning each one after all of its children,
+        and never returning to the same node twice (Lark's parse-tree is actually a DAG).
         """
         queue = [self]
         seen = {id(self)}

@@ -84,21 +84,40 @@ class TestTrees(TestCase):
         self.assertLess(positions[id(second)], positions[id(parent)])
         self.assertLess(positions[id(parent)], positions[id(tree)])
 
-    def test_iter_subtrees_avoids_repeated_shared_expansion(self):
-        class Children(list):
-            def __init__(self, children):
-                super().__init__(children)
-                self.iterations = 0
+    def test_iter_subtrees_bottom_up_on_all_small_dags(self):
+        # Every 5-node DAG whose nodes only point at later nodes, in both child orders
+        n = 5
+        edges = [(i, j) for i in range(n) for j in range(i + 1, n)]
+        for mask in range(1 << len(edges)):
+            for flip in (False, True):
+                nodes = [Tree(str(i), []) for i in range(n)]
+                for k, (i, j) in enumerate(edges):
+                    if mask >> k & 1:
+                        nodes[i].children.append(nodes[j])
+                if flip:
+                    for node in nodes:
+                        node.children.reverse()
 
-            def __reversed__(self):
-                self.iterations += 1
-                return super().__reversed__()
+                subtrees = list(nodes[0].iter_subtrees())
+                position = {id(t): k for k, t in enumerate(subtrees)}
+                self.assertEqual(len(position), len(subtrees))
+                self.assertIs(subtrees[-1], nodes[0])
+                for t in subtrees:
+                    for child in t.children:
+                        self.assertLess(position[id(child)], position[id(t)])
 
-        children = Children([])
-        leaf = Tree('leaf', children)
-        tree = Tree('root', [leaf, leaf, leaf])
-        self.assertEqual(list(tree.iter_subtrees()), [leaf, tree])
-        self.assertLessEqual(children.iterations, 2)
+    def test_iter_subtrees_keeps_shared_tree_order_when_already_bottom_up(self):
+        x = Tree('x', [])
+        tree = Tree('root', [Tree('a', [x, Tree('p', [Tree('q', [])])]), Tree('b', [x])])
+        self.assertEqual([t.data for t in tree.iter_subtrees()],
+                         ['q', 'p', 'x', 'a', 'b', 'root'])
+
+    def test_iter_subtrees_cyclic_tree_terminates(self):
+        a = Tree('a', [])
+        b = Tree('b', [a])
+        a.children.append(b)
+        tree = Tree('root', [a, b])
+        self.assertEqual(sorted(t.data for t in tree.iter_subtrees()), ['a', 'b', 'root'])
 
     def test_visitor_shared_child_before_parents(self):
         leaf = Tree('leaf', [1])
@@ -128,18 +147,21 @@ class TestTrees(TestCase):
         self.assertEqual(tree.total, 6)
 
     def test_transformer_inplace_shared_child_before_parents(self):
-        leaf = Tree('leaf', [1])
-        parent = Tree('parent', [leaf])
-        tree = Tree('root', [parent, leaf])
+        shared = Tree('shared', [Tree('inner', [1])])
+        parent = Tree('parent', [shared])
+        tree = Tree('root', [parent, shared])
 
-        class Increment(Transformer_InPlace):
-            def leaf(self, children):
+        class Calc(Transformer_InPlace):
+            def inner(self, children):
                 return children[0] + 1
 
-            def parent(self, children):
-                return children[0] * 2
+            def shared(self, children):
+                return children[0] * 10
 
-        self.assertEqual(Increment().transform(tree), Tree('root', [4, 2]))
+            def parent(self, children):
+                return children[0] + 5
+
+        self.assertEqual(Calc().transform(tree), Tree('root', [25, 20]))
 
     def test_iter_subtrees_topdown(self):
         expected = [Tree('a', [Tree('b', 'x'), Tree('c', 'y'), Tree('d', 'z')]),

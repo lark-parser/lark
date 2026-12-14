@@ -105,7 +105,10 @@ with_items: with_item ("," with_item)*
 with_item: test ["as" name]
 
 match_stmt: "match" match_subject ":" _NEWLINE _INDENT case+ _DEDENT
-?match_subject: test | _tuple_inner -> tuple
+// A leading star would make LALR treat "match * 2" as a match statement.
+?match_subject: test
+              | test ("," test_or_star_expr)+ [","] -> tuple
+              | test "," -> tuple
 
 case: "case" pattern ["if" test] ":" suite
 

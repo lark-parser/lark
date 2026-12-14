@@ -216,7 +216,10 @@ class Tree(Generic[_Leaf_T]):
         return type(self)(self.data, deepcopy(self.children, memo), meta=self._meta)
 
     def copy(self) -> 'Tree[_Leaf_T]':
-        return type(self)(self.data, self.children)
+        """Return a shallow copy with the same children and metadata."""
+        tree = type(self)(self.data, self.children)
+        tree._meta = self._meta
+        return tree
 
     def set(self, data: str, children: 'List[Branch[_Leaf_T]]') -> None:
         self.data = data

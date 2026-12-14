@@ -25,6 +25,10 @@ There are two classes that implement the visitor interface:
 - ``Visitor``: Visit every node (without recursion)
 - ``Visitor_Recursive``: Visit every node using recursion. Slightly faster.
 
+Both classes also provide ``visit_topdown()``, which uses depth-first pre-order:
+it visits a node before its children, then finishes each child's subtree before
+visiting the next sibling. This is the order of ``Tree.iter_subtrees_topdown()``.
+
 Example:
     ::
 

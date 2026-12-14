@@ -165,6 +165,7 @@ For thorough 3rd-party benchmarks, checkout the [Python Parsing Benchmarks](http
  - [gersemi](https://github.com/BlankSpruce/gersemi) - A CMake code formatter
  - [MistQL](https://github.com/evinism/mistql) - A query language for JSON-like structures
  - [Outlines](https://github.com/outlines-dev/outlines) - Structured generation with Large Language Models
+ - [geb-formal-systems](https://github.com/xouom/geb-formal-systems) - The formal systems of Hofstadter's "Gödel, Escher, Bach" as Lark grammars, with a Colab notebook
 
 [Full list](https://github.com/lark-parser/lark/network/dependents?package_id=UGFja2FnZS01MjI1OTE0NQ%3D%3D)
 

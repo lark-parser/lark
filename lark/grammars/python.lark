@@ -92,12 +92,14 @@ elifs: elif_*
 elif_: "elif" test ":" suite
 while_stmt: "while" test ":" suite ["else" ":" suite]
 for_stmt: "for" exprlist "in" testlist ":" suite ["else" ":" suite]
-try_stmt: "try" ":" suite except_clauses ["else" ":" suite] [finally]
+try_stmt: "try" ":" suite (except_clauses | except_star_clauses) ["else" ":" suite] [finally]
         | "try" ":" suite finally   -> try_finally
 finally: "finally" ":" suite
 except_clauses: except_clause+
 except_clause: "except" [test ["as" name]] ":" suite
 // NB compile.c makes sure that the default except clause is last
+except_star_clauses: except_star_clause+
+except_star_clause: "except" "*" test ["as" name] ":" suite
 
 
 with_stmt: "with" with_items ":" suite

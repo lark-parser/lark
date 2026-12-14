@@ -39,7 +39,7 @@ kwparams: "**" typedparam ","?
 
 lambdef: "lambda" [lambda_params] ":" test
 lambdef_nocond: "lambda" [lambda_params] ":" test_nocond
-lambda_params: lambda_paramvalue ("," lambda_paramvalue)* ["," [lambda_starparams | lambda_kwparams]]
+lambda_params: lambda_paramvalue ("," lambda_paramvalue)* ["," SLASH ("," lambda_paramvalue)*] ["," [lambda_starparams | lambda_kwparams]]
           | lambda_starparams
           | lambda_kwparams
 ?lambda_paramvalue: name ("=" test)?

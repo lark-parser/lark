@@ -241,6 +241,14 @@ class TestGrammar(TestCase):
         x = find_grammar_errors(text)
         assert [e.line for e, _s in find_grammar_errors(text)] == [2, 6]
 
+    def test_find_template_argument_errors(self):
+        for argument, column in [('foo{b', 9), ('foo{b |}', 11), ('foo{b -> c}', 10)]:
+            with self.subTest(argument=argument):
+                text = 'a: %s\nb: "x"\nnext rule\n' % argument
+                errors = find_grammar_errors(text)
+                self.assertEqual([(e.line, e.column) for e, _ in errors], [(1, column), (3, 6)])
+                self.assertTrue(all(message for _, message in errors))
+
     def test_ranged_repeat_terms(self):
         g = u"""!start: AAA
                 AAA: "A"~3

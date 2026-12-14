@@ -39,7 +39,10 @@ name_list: "(" name ("," name)* ")"
 ?value: STRING ".." STRING -> literal_range
       | name
       | (REGEXP | STRING) -> literal
-      | name "{" value ("," value)* "}" -> template_usage
+      | name "{" template_arg ("," template_arg)* "}" -> template_usage
+
+?template_arg: template_arg_seq (_VBAR template_arg_seq)*
+?template_arg_seq: expr+
 
 name: RULE
     | TOKEN

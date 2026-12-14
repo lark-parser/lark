@@ -30,7 +30,7 @@ SLASH: "/" // Otherwise the it will completely disappear and it will be undisgui
 starparams: (starparam | starguard) poststarparams
 starparam: "*" typedparam
 starguard: "*"
-poststarparams: ("," paramvalue)* ["," kwparams]
+poststarparams: ("," paramvalue)* ["," [kwparams]]
 kwparams: "**" typedparam ","?
 
 ?paramvalue: typedparam ("=" test)?
@@ -243,7 +243,7 @@ arguments: argvalue ("," argvalue)*  ("," [ starargs | kwargs])?
          | kwargs
          | comprehension{test}
 
-starargs: stararg ("," stararg)* ("," argvalue)* ["," kwargs]
+starargs: stararg ("," stararg)* ("," argvalue)* ["," [kwargs]]
 stararg: "*" test
 kwargs: "**" test ("," argvalue)*
 

@@ -314,6 +314,35 @@ class TestPythonParser(TestCase):
         """)
         self.python_parser.parse(async_comprehension, start="file_input")
 
+    def test_trailing_comma_after_star_arguments(self):
+        cases = [
+            "def f(*args,): pass\n",
+            "def f(a, *args, b,): pass\n",
+            "def f(*, a=1,): pass\n",
+            "def f(a, /, *, b,): pass\n",
+            "f(*args,)\n",
+            "f(a, *args, b,)\n",
+            "f(*args, b=1,)\n",
+        ]
+        for case in cases:
+            with self.subTest(case=case):
+                self.python_parser.parse(case, start="file_input")
+
+        black_formatted = textwrap.dedent("""
+        def connect(
+            host,
+            *,
+            port=8080,
+            timeout=None,
+        ):
+            return open_connection(
+                host,
+                *options,
+                port=port,
+            )
+        """)
+        self.python_parser.parse(black_formatted, start="file_input")
+
     def test_assign_to_variable_named_match(self):
         text = textwrap.dedent("""
         match = re.match(pattern, string)

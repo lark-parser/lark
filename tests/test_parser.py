@@ -417,6 +417,28 @@ class TestParsers(unittest.TestCase):
 
         p = Lark(g, parser='lalr')
 
+    def test_non_text_input_builtin_lexer(self):
+        # Issue #1565: callers (e.g. pygeofilter) pass a non-text object such as a dict to a parser with a
+        # built-in lexer, and expect a TypeError/ValueError. An unrelated AttributeError on a missing
+        # line counter was raised by the lexer instead.
+        grammar = """
+            start: expr
+            expr: NAME "=" NUMBER
+            NAME: /[a-z]+/
+            NUMBER: /[0-9]+/
+            %ignore " "
+        """
+        for lexer in ('basic', 'contextual'):
+            parser = Lark(grammar, parser='lalr', lexer=lexer)
+            self.assertEqual(parser.parse("a = 1").data, "start")
+            for data in ({"test": "bad"}, 5, ["a = 1"]):
+                try:
+                    parser.parse(data)
+                except (TypeError, ValueError):
+                    pass
+                else:
+                    self.fail("Expected TypeError for non-text input")
+
     def test_custom_input(self):
         class TypeLexer(Lexer):
             def __init__(self, lexer_conf):

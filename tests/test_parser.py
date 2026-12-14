@@ -73,6 +73,16 @@ class TestParsers(unittest.TestCase):
             """
 
         self.assertRaises(GrammarError, Lark, g, parser='lalr')
+        self.assertRaises(GrammarError, Lark, g, parser='cyk')
+
+        # Priority-masked nullable self-recursion and multi-rule cycles (#1585)
+        for cyclic in (
+            'start.1: "a" | start start*',
+            'start: x\nx.1: "a" | x x*',
+            'start: a\na.1: "a" | b\nb.1: a',
+        ):
+            self.assertRaises(GrammarError, Lark, cyclic, parser='lalr')
+            self.assertRaises(GrammarError, Lark, cyclic, parser='cyk')
 
         # TODO: should it? shouldn't it?
         # l = Lark(g, parser='earley', lexer='dynamic')

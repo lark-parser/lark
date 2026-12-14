@@ -28,7 +28,7 @@ from lark.lark import Lark
 from lark.utils import TextSlice
 from lark.exceptions import GrammarError, ParseError, UnexpectedToken, UnexpectedInput, UnexpectedCharacters, ConfigurationError
 from lark.tree import Tree
-from lark.visitors import Transformer, Transformer_InPlace, v_args, Transformer_InPlaceRecursive
+from lark.visitors import Transformer, Transformer_InPlace, v_args, Transformer_InPlaceRecursive, CollapseAmbiguities
 from lark.lexer import Lexer, BasicLexer
 from lark.indenter import Indenter
 
@@ -66,6 +66,20 @@ class TestParsers(unittest.TestCase):
                     NAME: /\w/+ """)
         l2 = g.parse('(a,b,c,*x)')
         assert l == l2, '%s != %s' % (l.pretty(), l2.pretty())
+
+    def test_repeated_optional_with_common_prefix(self):
+        # LALR must be able to shift the first A before deciding between the rules.
+        grammar = """
+            start: (A?)* B | A C
+            A: "a"
+            B: "b"
+            C: "c"
+        """
+        for parser in ('lalr', 'earley'):
+            p = Lark(grammar, parser=parser)
+            for text in ('b', 'ab', 'aab', 'ac'):
+                with self.subTest(parser=parser, text=text):
+                    self.assertEqual(p.parse(text), Tree('start', list(text)))
 
     def test_infinite_recurse(self):
         g = """start: a
@@ -516,6 +530,98 @@ def _make_full_earley_test(LEXER):
             # XXX TODO fix Earley to maintain correct order
             # i.e. terminals it imitate greedy search for terminals, but lazy search for rules
             # self.assertEqual(res.children, ['aaa'])
+
+        def test_repeated_optional(self):
+            for item, child in [('a', Tree('a', ['a'])), ('/a/', 'a')]:
+                for op in ('*', '+'):
+                    grammar = 'start: (%s?)%s\na: /a/' % (item, op)
+                    with self.subTest(grammar=grammar):
+                        parser = Lark(grammar, parser='earley', lexer=LEXER, ambiguity='explicit')
+                        for text in ('', 'a', 'aa'):
+                            self.assertEqual(parser.parse(text), Tree('start', [child] * len(text)))
+
+        def test_repeated_optional_default_choice(self):
+            # A and y both match a single letter. Removing the empty steps
+            # must not change which of them the default resolver returns.
+            grammar = 'start: (A?)* (y?)*\ny: A\nA: "a"'
+            parser = Lark(grammar, parser='earley', lexer=LEXER)
+            self.assertEqual(parser.parse('a'), Tree('start', ['a']))
+
+            parser = Lark(grammar, parser='earley', lexer=LEXER, ambiguity='explicit')
+            result = parser.parse('a')
+            self.assertEqual(result.data, '_ambig')
+            self.assertCountEqual(result.children, [Tree('start', ['a']), Tree('start', [Tree('y', ['a'])])])
+
+        def test_nested_repetition(self):
+            # A group that consumes nothing adds no choice. Three As have
+            # four nonempty partitions: aaa, a|aa, aa|a and a|a|a.
+            for expr, text, count in [
+                ('((A?)*)*', '', 1),
+                ('((A?)*)*', 'aaa', 4),
+                # At 50 the range becomes a chain of generated rules.
+                ('(A~0..49)*', 'aaa', 4),
+                ('(A~0..50)*', 'aaa', 4),
+                ('(A~0..50)*', '', 1),
+                ('(A~0..50)+', 'aaa', 4),
+                ('((A?)+ (B?)+)+', 'ab', 2),
+                ('((A?)+ (B?)+)+', 'ba', 1),
+                # Two As can share one group in 6 ways, or use two in 3 * 3 ways.
+                ('((A?)+ (A?)+ (A?)+)+', 'aa', 15),
+                ('(("a"~0)*)+', '', 1),
+            ]:
+                with self.subTest(expr=expr, text=text):
+                    grammar = 'start: %s\nA: "a"\nB: "b"' % expr
+                    parser = Lark(grammar, parser='earley', lexer=LEXER, ambiguity='explicit')
+                    trees = CollapseAmbiguities().transform(parser.parse(text))
+                    self.assertEqual([''.join(t.children) for t in trees], [text] * count)
+
+        def test_repeated_optional_keeps_tokens(self):
+            # Removing the empty step makes the two repeated parts look
+            # alike, but the quoted literals must still be filtered out.
+            rules = ['left: ((A "b")?)*', 'right: ("a" B)+']
+            for order in (rules, rules[::-1]):
+                grammar = 'start: left "-" right\nA: "a"\nB: "b"\n' + '\n'.join(order)
+                with self.subTest(order=order):
+                    parser = Lark(grammar, parser='earley', lexer=LEXER)
+                    left, right = parser.parse('ab-ab').children
+                    self.assertEqual(left.children, ['a'])
+                    self.assertEqual(right.children, ['b'])
+
+            # A nonempty step for 0..50 must not capture the other range's literals.
+            grammar = 'start: (A~0..50)* "-" "a"~1..50\nA: "a"'
+            parser = Lark(grammar, parser='earley', lexer=LEXER, ambiguity='explicit')
+            self.assertEqual(parser.parse('a-aa'), Tree('start', ['a']))
+
+        def test_repeated_empty_alternative(self):
+            # Both inlined rules produce the same tree, but are distinct parses.
+            grammar = 'start: (_a | _b | )*\n_a: /a/\n_b: /a/'
+            parser = Lark(grammar, parser='earley', lexer=LEXER, ambiguity='explicit')
+            self.assertEqual(parser.parse('a'), Tree('_ambig', [Tree('start', ['a'])] * 2))
+
+        def test_repeated_optional_named_empty(self):
+            # Matching a named empty rule contributes a visible child. Skipping it does not.
+            grammar = 'start: (item?)*\nitem:'
+            parser = Lark(grammar, parser='earley', lexer=LEXER, ambiguity='explicit')
+            result = parser.parse('')
+            self.assertEqual(result.data, '_ambig')
+            self.assertCountEqual(result.children, [Tree('start', []), Tree('start', [Tree('item', [])])])
+
+        def test_repeated_empty_only(self):
+            parser = Lark('start: ("a"~0)*', parser='earley', lexer=LEXER, ambiguity='explicit')
+            self.assertEqual(parser.parse(''), Tree('start', []))
+
+        def test_repetition_keeps_distinct_aliases(self):
+            grammar = """
+                start: (A?)+ -> optional
+                     | (A)*  -> many
+                A: "a"
+            """
+            parser = Lark(grammar, parser='earley', lexer=LEXER, ambiguity='explicit')
+            for text in ('', 'a'):
+                result = parser.parse(text)
+                self.assertEqual(result.data, '_ambig')
+                expected = [Tree(name, list(text)) for name in ('optional', 'many')]
+                self.assertCountEqual(result.children, expected)
 
         def test_earley_repeating_empty(self):
             # This was a sneaky bug!

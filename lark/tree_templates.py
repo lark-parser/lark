@@ -84,9 +84,12 @@ class TemplateConf:
                 if matches is None:
                     return None
 
-                if any(name in res and res[name] != value for name, value in matches.items()):
-                    return None
-                res.update(matches)
+                for name, value in matches.items():
+                    if name in res:
+                        if res[name] != value:
+                            return None
+                    else:
+                        res[name] = value
 
             return res
 

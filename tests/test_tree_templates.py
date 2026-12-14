@@ -245,7 +245,9 @@ class TestTreeTemplatesTemplateDefaultConf(unittest.TestCase):
         left = Tree('value', ['same'])
         right = Tree('value', ['same'])
 
-        self.assertEqual({'x': left}, template.match(Tree('pair', [left, right])))
+        match = template.match(Tree('pair', [left, right]))
+        self.assertEqual({'x': left}, match)
+        self.assertIs(match['x'], left)
 
     def test_repeated_variable_rejects_different_trees(self):
         template = Template(Tree('pair', [Tree('var', ['$x']), Tree('var', ['$x'])]))
@@ -258,6 +260,13 @@ class TestTreeTemplatesTemplateDefaultConf(unittest.TestCase):
             Tree('wrapper', [Tree('var', ['$x'])]), Tree('var', ['$x'])]))
         tree = Tree('pair', [
             Tree('wrapper', [Tree('value', ['left'])]), Tree('value', ['right'])])
+
+        self.assertIsNone(template.match(tree))
+
+        template = Template(Tree('pair', [
+            Tree('var', ['$x']), Tree('wrapper', [Tree('var', ['$x'])])]))
+        tree = Tree('pair', [
+            Tree('value', ['left']), Tree('wrapper', [Tree('value', ['right'])])])
 
         self.assertIsNone(template.match(tree))
 

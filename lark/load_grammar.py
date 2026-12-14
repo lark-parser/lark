@@ -243,9 +243,21 @@ class EBNF_to_BNF(Transformer_InPlace):
         self.rules_cache[key] = t
         return t
 
+    def _token_filtering(self, expr: Union[Tree, Symbol]) -> Tuple[bool, ...]:
+        """Returns, for each terminal in expr, whether the current rule filters it out.
+
+        Terminals compare by name only, so two equal expressions may still differ in
+        which tokens they keep. Helper rules may only be shared when this is the same.
+        """
+        keep_all_tokens = bool(self.rule_options and self.rule_options.keep_all_tokens)
+        symbols = expr.scan_values(lambda v: True) if isinstance(expr, Tree) else [expr]
+        return tuple(sym.filter_out and not keep_all_tokens
+                     for sym in symbols if isinstance(sym, Terminal))
+
     def _add_recurse_rule(self, type_: str, expr: Tree):
+        key = (expr, self._token_filtering(expr))
         try:
-            return self.rules_cache[expr]
+            return self.rules_cache[key]
         except KeyError:
             new_name = self._name_rule(type_)
             t = NonTerminal(new_name)
@@ -253,7 +265,7 @@ class EBNF_to_BNF(Transformer_InPlace):
                 ST('expansion', [expr]),
                 ST('expansion', [t, expr])
             ])
-            return self._add_rule(expr, new_name, tree)
+            return self._add_rule(key, new_name, tree)
 
     def _add_repeat_rule(self, a, b, target, atom):
         """Generate a rule that repeats target ``a`` times, and repeats atom ``b`` times.
@@ -267,7 +279,7 @@ class EBNF_to_BNF(Transformer_InPlace):
             new_rule: target target target atom atom atom atom
 
         """
-        key = (a, b, target, atom)
+        key = (a, b, target, atom, self._token_filtering(atom))
         try:
             return self.rules_cache[key]
         except KeyError:
@@ -300,7 +312,7 @@ class EBNF_to_BNF(Transformer_InPlace):
                     | target target target atom atom atom
 
         """
-        key = (a, b, target, atom, "opt")
+        key = (a, b, target, atom, "opt", self._token_filtering(atom))
         try:
             return self.rules_cache[key]
         except KeyError:

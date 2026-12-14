@@ -1759,6 +1759,50 @@ def _make_parser_test(LEXER, PARSER):
             tree = l.parse('aaa')
             self.assertEqual(tree.children, ['a', 'a', 'a'])
 
+        def test_repetition_keep_all_tokens(self):
+            for repeat, count in [('+', 2), ('*', 2), ('~60', 60), ('~0..60', 2)]:
+                if PARSER == 'cyk' and repeat in ('*', '~0..60'):
+                    continue  # CYK doesn't support empty rules
+                rules = ['dropped: _A' + repeat, '!kept: _A' + repeat]
+                for rule_order in (rules, rules[::-1]):
+                    with self.subTest(repeat=repeat, rules=rule_order):
+                        l = _Lark('\n'.join(['start: dropped "," kept'] + rule_order + ['_A: "a"']))
+                        dropped, kept = l.parse('a' * count + ',' + 'a' * count).children
+                        self.assertEqual(dropped, Tree('dropped', []))
+                        self.assertEqual(kept, Tree('kept', [Token('_A', 'a')] * count))
+
+        def test_repetition_named_and_anonymous_terminal(self):
+            # "a" resolves to the terminal A, but only the anonymous use is filtered out
+            for repeat, count in [('+', 2), ('*', 2), ('~60', 60), ('~0..60', 2)]:
+                if PARSER == 'cyk' and repeat in ('*', '~0..60'):
+                    continue  # CYK doesn't support empty rules
+                rules = ['named: A' + repeat, 'anon: "a"' + repeat]
+                for rule_order in (rules, rules[::-1]):
+                    with self.subTest(repeat=repeat, rules=rule_order):
+                        l = _Lark('\n'.join(['start: named "," anon'] + rule_order + ['A: "a"']))
+                        named, anon = l.parse('a' * count + ',' + 'a' * count).children
+                        self.assertEqual(named, Tree('named', [Token('A', 'a')] * count))
+                        self.assertEqual(anon, Tree('anon', []))
+
+        def test_repetition_shared_by_keep_all_tokens_rule(self):
+            # Both rules filter x and NAME the same way, so they must share the repetition.
+            # Otherwise, LALR can't decide between the two copies (Reduce/Reduce collision)
+            for repeat, count in [('+', 2), ('~60', 60), ('~2..60', 2)]:
+                if PARSER == 'cyk' and repeat == '~2..60':
+                    continue  # CYK doesn't support empty rules
+                for item, expected in [('x', Tree('x', [])), ('NAME', Token('NAME', 'x'))]:
+                    with self.subTest(repeat=repeat, item=item):
+                        l = _Lark("""start: a | b
+                                     a: %s "a"
+                                     !b: %s "b"
+                                     x: "x"
+                                     NAME: "x"
+                                  """ % (item + repeat, item + repeat))
+                        a, = l.parse('x' * count + 'a').children
+                        self.assertEqual(a, Tree('a', [expected] * count))
+                        b, = l.parse('x' * count + 'b').children
+                        self.assertEqual(b, Tree('b', [expected] * count + [Token('B', 'b')]))
+
 
         def test_token_flags(self):
             l = _Lark("""!start: "a"i+

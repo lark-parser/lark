@@ -284,6 +284,15 @@ class TestPythonParser(TestCase):
             with self.assertRaises((UnexpectedCharacters, UnexpectedToken)):
                 self.python_parser.parse(case, start="number")
 
+    def test_signed_and_complex_literal_patterns(self):
+        for literal in ("-1", "+1", "-1.5", "-2j", "1+2j", "-1-2j"):
+            with self.subTest(literal=literal):
+                text = f"match x:\n    case {literal}:\n        pass\n"
+                tree = self.python_parser.parse(text, start="file_input")
+                pattern = next(tree.find_data("literal_pattern"))
+                expr_stmt = self.python_parser.parse(f"{literal}\n", start="file_input").children[0]
+                self.assertEqual(pattern.children, expr_stmt.children)
+
     def test_valid_match_statement(self):
         for case in valid_match_statements:
             self._test_parsed_is_file_containing_only_this_statement(case, "match_stmt")

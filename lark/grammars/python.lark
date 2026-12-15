@@ -129,7 +129,11 @@ literal_pattern: inner_literal_pattern
                       | "True" -> const_true
                       | "False" -> const_false
                       | STRING -> string
-                      | number
+                      | signed_number
+                      | signed_number _add_op number -> arith_expr
+
+?signed_number: number
+              | _add_op number -> factor
 
 attr_pattern: NAME ("." NAME)+ -> value
 

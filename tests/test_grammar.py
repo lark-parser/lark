@@ -263,6 +263,20 @@ class TestGrammar(TestCase):
         self.assertRaises((ParseError, UnexpectedInput), l.parse, u'ABB')
         self.assertRaises((ParseError, UnexpectedInput), l.parse, u'AAAABB')
 
+    def test_negative_repeat(self):
+        # Negative repeat counts are a GrammarError, in rules and in terminals,
+        # for both the exact (a~-1) and ranged (a~-1..2) forms. They used to be
+        # silently accepted: in rules they matched the empty string, and in
+        # terminals they compiled to a literal "{-1}" regexp.
+        for g in [
+            'start: a~-1\na: "x"',
+            'start: "A"~-1',
+            'start: AAA\nAAA: "A"~-1',
+            'start: AAA\nAAA: "A"~-1..2',
+            'start: AAA\nAAA: "A"~-2..-1',
+        ]:
+            self.assertRaises(GrammarError, Lark, g, parser='lalr')
+
     def test_ranged_repeat_large(self):
         g = u"""!start: "A"~60
             """

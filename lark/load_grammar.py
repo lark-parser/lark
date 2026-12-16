@@ -365,8 +365,8 @@ class EBNF_to_BNF(Transformer_InPlace):
                 mn = mx = int(args[0])
             else:
                 mn, mx = map(int, args)
-                if mx < mn or mn < 0:
-                    raise GrammarError("Bad Range for %s (%d..%d isn't allowed)" % (rule, mn, mx))
+            if mx < mn or mn < 0:
+                raise GrammarError("Bad Range for %s (%d..%d isn't allowed)" % (rule, mn, mx))
 
             return self._generate_repeats(rule, mn, mx)
 
@@ -644,10 +644,13 @@ class TerminalTreeToPattern(Transformer_NonRecursive):
         inner, op = args[:2]
         if op == '~':
             if len(args) == 3:
-                op = "{%d}" % int(args[2])
+                mn = mx = int(args[2])
+                if mn < 0:
+                    raise GrammarError("Bad Range for %s (%d..%d isn't allowed)" % (inner, mn, mx))
+                op = "{%d}" % mn
             else:
                 mn, mx = map(int, args[2:])
-                if mx < mn:
+                if mx < mn or mn < 0:
                     raise GrammarError("Bad Range for %s (%d..%d isn't allowed)" % (inner, mn, mx))
                 op = "{%d,%d}" % (mn, mx)
         else:

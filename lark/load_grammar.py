@@ -1055,6 +1055,8 @@ def _mangle_definition_tree(exp, mangle):
     return exp
 
 def _make_rule_tuple(modifiers_tree, name, params, priority_tree, expansions):
+    name = name.value
+
     if modifiers_tree.children:
         m ,= modifiers_tree.children
         expand1 = '?' in m
@@ -1189,7 +1191,7 @@ class GrammarBuilder:
 
         if isinstance(arg1, Tree):  # Multi import
             dotted_path = tuple(path_node.children)
-            names = arg1.children
+            names = [name.value for name in arg1.children]
             aliases = dict(zip(names, names))  # Can't have aliased multi import, so all aliases will be the same as names
         else:  # Single import
             dotted_path = tuple(path_node.children[:-1])

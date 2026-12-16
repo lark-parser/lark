@@ -221,7 +221,9 @@ _tuple_inner: test_or_star_expr (("," test_or_star_expr)+ [","] | ",")
                  | star_expr
 
 ?subscriptlist: subscript
-              | subscript (("," subscript)+ [","] | ",") -> subscript_tuple
+              | star_expr -> subscript_tuple
+              | _subscript_item (("," _subscript_item)+ [","] | ",") -> subscript_tuple
+_subscript_item: subscript | star_expr
 ?subscript: test | ([test] ":" [test] [sliceop]) -> slice
 sliceop: ":" [test]
 ?exprlist: (expr|star_expr)

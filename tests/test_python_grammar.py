@@ -314,6 +314,22 @@ class TestPythonParser(TestCase):
         """)
         self.python_parser.parse(async_comprehension, start="file_input")
 
+    def test_starred_subscripts(self):
+        cases = {
+            "tensor[*axes]": ["star_expr"],
+            "tensor[:, *axes, i]": ["slice", "star_expr", "var"],
+            "tuple[*head, *tail,]": ["star_expr", "star_expr"],
+        }
+        for expr, expected in cases.items():
+            with self.subTest(expr=expr):
+                tree = self.python_parser.parse(expr + "\n", start="file_input")
+                subscript = next(tree.find_data("getitem")).children[1]
+                self.assertEqual(subscript.data, "subscript_tuple")
+                self.assertEqual([item.data for item in subscript.children], expected)
+
+        with self.assertRaises(ParseError):
+            self.python_parser.parse("tensor[*axes:stop]\n", start="file_input")
+
     def test_assign_to_variable_named_match(self):
         text = textwrap.dedent("""
         match = re.match(pattern, string)

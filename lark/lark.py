@@ -56,6 +56,7 @@ class LarkOptions(Serialize):
     strict: bool
     transformer: 'Optional[Transformer]'
     propagate_positions: Union[bool, str]
+    modify_trees_in_place: bool
     maybe_placeholders: bool
     cache: Union[bool, str]
     cache_grammar: bool
@@ -114,6 +115,13 @@ class LarkOptions(Serialize):
             Prevent the tree builder from automagically removing "punctuation" tokens (Default: ``False``)
     tree_class
             Lark will produce trees comprised of instances of this class instead of the default ``lark.Tree``.
+    modify_trees_in_place
+            For LALR backtracking, set to ``False`` and use ``InteractiveParser.copy(deepcopy_values=False)``.
+            The tree builder then preserves child lists and positions from earlier reductions, so
+            advancing one branch can reuse subtrees from the other. Repeated rules may take longer
+            to parse because each expansion builds a new list. A custom tree class that stores
+            positions separately must copy them in ``__copy__``. Transformer callbacks that
+            mutate shared values can still affect both branches. (Default: ``True``)
 
     **=== Algorithm Options ===**
 
@@ -183,6 +191,7 @@ class LarkOptions(Serialize):
         'ambiguity': 'auto',
         'regex': False,
         'propagate_positions': False,
+        'modify_trees_in_place': True,
         'lexer_callbacks': {},
         'maybe_placeholders': True,
         'edit_terminals': None,
@@ -246,7 +255,7 @@ class LarkOptions(Serialize):
 
 # Options that can be passed to the Lark parser, even when it was loaded from cache/standalone.
 # These options are only used outside of `load_grammar`.
-_LOAD_ALLOWED_OPTIONS = {'postlex', 'transformer', 'lexer_callbacks', 'use_bytes', 'debug', 'g_regex_flags', 'regex', 'propagate_positions', 'tree_class', '_plugins'}
+_LOAD_ALLOWED_OPTIONS = {'postlex', 'transformer', 'lexer_callbacks', 'use_bytes', 'debug', 'g_regex_flags', 'regex', 'propagate_positions', 'modify_trees_in_place', 'tree_class', '_plugins'}
 
 _VALID_PRIORITY_OPTIONS = ('auto', 'normal', 'invert', None)
 _VALID_AMBIGUITY_OPTIONS = ('auto', 'resolve', 'explicit', 'forest')
@@ -508,7 +517,8 @@ class Lark(Serialize, Generic[_Return_T]):
                     self.options.tree_class or Tree,
                     self.options.propagate_positions,
                     self.options.parser != 'lalr' and self.options.ambiguity == 'explicit',
-                    self.options.maybe_placeholders
+                    self.options.maybe_placeholders,
+                    modify_trees_in_place=self.options.modify_trees_in_place,
                 )
             self._callbacks = self._parse_tree_builder.create_callback(self.options.transformer)
         self._callbacks.update(_get_lexer_callbacks(self.options.transformer, self.terminals))

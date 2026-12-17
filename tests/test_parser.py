@@ -112,6 +112,61 @@ class TestParsers(unittest.TestCase):
         assert start.meta.column == a.meta.column == 1
         assert start.meta.end_column == a.meta.end_column == 4
 
+    def _make_branching_parser(self, grammar, **options):
+        return Lark(grammar, parser='lalr', modify_trees_in_place=False, **options)
+
+    def test_interactive_parser_copy_branch_children(self):
+        cases = (
+            ('repetition', r'''
+                start: WORD+
+                WORD: /[a-z]/
+            ''', ['a', 'b', 'c'], ['a', 'b', 'd']),
+            ('placeholders', r'''
+                start: _words
+                _words: _words WORD [COMMA] | WORD [COMMA]
+                WORD: /[a-z]/
+                COMMA: ","
+            ''', ['a', None, 'b', None, 'c', None], ['a', None, 'b', None, 'd', None]),
+        )
+        for name, grammar, original_children, branch_children in cases:
+            with self.subTest(name=name):
+                parser = self._make_branching_parser(grammar, maybe_placeholders=True)
+                original = parser.parse_interactive()
+                original.feed_token(Token('WORD', 'a'))
+                original.feed_token(Token('WORD', 'b'))
+                branch = original.copy(deepcopy_values=False)
+
+                original.feed_token(Token('WORD', 'c'))
+                original_tree = original.feed_eof()
+                expected_original = Tree('start', original_children)
+                self.assertEqual(original_tree, expected_original)
+
+                branch.feed_token(Token('WORD', 'd'))
+                branch_tree = branch.feed_eof()
+                self.assertEqual(branch_tree, Tree('start', branch_children))
+                self.assertEqual(original_tree, expected_original)
+
+    def test_interactive_parser_copy_branch_positions(self):
+        parser = self._make_branching_parser(r'''
+            ?start: atom "[" "!" | atom "[" "??"
+            atom: "x"
+        ''', propagate_positions=True)
+        atom, bracket, short_end = parser.lex('x[!')
+        _, _, long_end = parser.lex('x[??')
+        short = parser.parse_interactive()
+        short.feed_token(atom)
+        short.feed_token(bracket)
+        long = short.copy(deepcopy_values=False)
+
+        short.feed_token(short_end)
+        short_tree = short.feed_eof()
+        self.assertEqual(short_tree.meta.container_end_pos, 3)
+
+        long.feed_token(long_end)
+        long_tree = long.feed_eof()
+        self.assertEqual(long_tree.meta.container_end_pos, 4)
+        self.assertEqual(short_tree.meta.container_end_pos, 3)
+
 
 
     def test_expand1(self):

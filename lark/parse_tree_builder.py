@@ -9,6 +9,7 @@ from .visitors import Transformer_InPlace
 from .visitors import _vargs_meta, _vargs_meta_inline
 
 ###{standalone
+from copy import copy
 from functools import partial, wraps
 from itertools import product
 
@@ -91,6 +92,18 @@ def make_propagate_positions(option):
     raise ConfigurationError('Invalid option for propagate_positions: %r' % option)
 
 
+def _copy_tree_for_positions(node_builder):
+    def build_tree(children):
+        tree = node_builder(children)
+        if isinstance(tree, Tree):
+            # An inlined rule can return a tree shared by multiple parser states.
+            tree = copy(tree)
+            if getattr(tree, '_meta', None) is not None:
+                tree._meta = copy(tree._meta)
+        return tree
+    return build_tree
+
+
 class ChildFilter:
     def __init__(self, to_include, append_none, node_builder):
         self.node_builder = node_builder
@@ -159,7 +172,7 @@ def _should_expand(sym):
     return not sym.is_term and sym.name.startswith('_')
 
 
-def maybe_create_child_filter(expansion, keep_all_tokens, ambiguous, _empty_indices: List[bool]):
+def maybe_create_child_filter(expansion, keep_all_tokens, ambiguous, _empty_indices: List[bool], modify_trees_in_place=True):
     # Prepare empty_indices as: How many Nones to insert at each index?
     if _empty_indices:
         assert _empty_indices.count(False) == len(expansion)
@@ -180,11 +193,12 @@ def maybe_create_child_filter(expansion, keep_all_tokens, ambiguous, _empty_indi
     nones_to_add += empty_indices[len(expansion)]
 
     if _empty_indices or len(to_include) < len(expansion) or any(to_expand for i, to_expand,_ in to_include):
-        if _empty_indices or ambiguous:
-            return partial(ChildFilter if ambiguous else ChildFilterLALR, to_include, nones_to_add)
-        else:
-            # LALR without placeholders
-            return partial(ChildFilterLALR_NoPlaceholders, [(i, x) for i,x,_ in to_include])
+        if ambiguous or not modify_trees_in_place:
+            return partial(ChildFilter, to_include, nones_to_add)
+        if _empty_indices:
+            return partial(ChildFilterLALR, to_include, nones_to_add)
+        # LALR without placeholders
+        return partial(ChildFilterLALR_NoPlaceholders, [(i, x) for i,x,_ in to_include])
 
 
 class AmbiguousExpander:
@@ -329,16 +343,19 @@ def apply_visit_wrapper(func, name, wrapper):
 
 
 class ParseTreeBuilder:
-    def __init__(self, rules, tree_class, propagate_positions=False, ambiguous=False, maybe_placeholders=False):
+    def __init__(self, rules, tree_class, propagate_positions=False, ambiguous=False, maybe_placeholders=False,
+                 modify_trees_in_place=True):
         self.tree_class = tree_class
         self.propagate_positions = propagate_positions
         self.ambiguous = ambiguous
         self.maybe_placeholders = maybe_placeholders
+        self.modify_trees_in_place = modify_trees_in_place
 
         self.rule_builders = list(self._init_builders(rules))
 
     def _init_builders(self, rules):
         propagate_positions = make_propagate_positions(self.propagate_positions)
+        copy_tree_for_positions = propagate_positions and not self.modify_trees_in_place and _copy_tree_for_positions
 
         for rule in rules:
             options = rule.options
@@ -347,7 +364,10 @@ class ParseTreeBuilder:
 
             wrapper_chain = list(filter(None, [
                 (expand_single_child and not rule.alias) and ExpandSingleChild,
-                maybe_create_child_filter(rule.expansion, keep_all_tokens, self.ambiguous, options.empty_indices if self.maybe_placeholders else None),
+                maybe_create_child_filter(rule.expansion, keep_all_tokens, self.ambiguous,
+                                          options.empty_indices if self.maybe_placeholders else None,
+                                          self.modify_trees_in_place),
+                copy_tree_for_positions,
                 propagate_positions,
                 self.ambiguous and maybe_create_ambiguous_expander(self.tree_class, rule.expansion, keep_all_tokens),
                 self.ambiguous and partial(AmbiguousIntermediateExpander, self.tree_class)

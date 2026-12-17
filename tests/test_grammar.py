@@ -207,6 +207,23 @@ class TestGrammar(TestCase):
         x = p.parse('12 capybaras')
         self.assertEqual(x.children, ['12', 'capybaras'])
 
+    def test_names_are_plain_strings(self):
+        custom_loader = FromPackageLoader(__name__, ('grammars', ))
+        grammar = """
+        start: local sep{B, ","} startab
+        local: "x"
+
+        %import ab (startab, B)
+        %import templates (sep)
+        """
+        p = Lark(grammar, parser='lalr', import_paths=[custom_loader])
+        self.assertEqual({type(r.origin.name) for r in p.rules}, {str})
+        self.assertEqual({type(t.name) for t in p.terminals}, {str})
+
+        tree = p.parse('xb,bab')
+        self.assertEqual({t.data for t in tree.iter_subtrees()}, {'start', 'local', 'sep', 'startab', 'ab__expr'})
+        self.assertEqual({type(t.data) for t in tree.iter_subtrees()}, {str})
+
     def test_find_grammar_errors(self):
         text = """
         a: rule

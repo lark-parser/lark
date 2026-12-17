@@ -1055,6 +1055,8 @@ def _mangle_definition_tree(exp, mangle):
     return exp
 
 def _make_rule_tuple(modifiers_tree, name, params, priority_tree, expansions):
+    name = name.value
+
     if modifiers_tree.children:
         m ,= modifiers_tree.children
         expand1 = '?' in m
@@ -1188,11 +1190,11 @@ class GrammarBuilder:
             arg1 = None
 
         if isinstance(arg1, Tree):  # Multi import
-            dotted_path = tuple(path_node.children)
-            names = arg1.children
+            dotted_path = tuple(name.value for name in path_node.children)
+            names = [name.value for name in arg1.children]
             aliases = dict(zip(names, names))  # Can't have aliased multi import, so all aliases will be the same as names
         else:  # Single import
-            dotted_path = tuple(path_node.children[:-1])
+            dotted_path = tuple(name.value for name in path_node.children[:-1])
             if not dotted_path:
                 name ,= path_node.children
                 raise GrammarError("Nothing was imported from grammar `%s`" % name)
@@ -1341,7 +1343,7 @@ class GrammarBuilder:
         else:
             # Search failed. Make Python throw a nice error.
             open(grammar_path, encoding='utf8')
-            assert False, "Couldn't import grammar %s, but a corresponding file was found at a place where lark doesn't search for it" % (dotted_path,)
+            assert False, "Couldn't import grammar %s, but a corresponding file was found at a place where lark doesn't search for it" % grammar_path
 
 
     def validate(self) -> None:

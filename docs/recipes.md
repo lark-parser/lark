@@ -238,8 +238,8 @@ for match in parser.scan(text):
 Prints:
 
 ```
-Found: ScanMatch(range=(29, 46), value=Tree(Token('RULE', 'date'), [Token('MONTH', 'February'), Token('DAY', '20'), Token('YEAR', '1991')]))
-Found: ScanMatch(range=(59, 75), value=Tree(Token('RULE', 'date'), [Token('MONTH', 'January'), Token('DAY', '26'), Token('YEAR', '1994')]))
+Found: ScanMatch(range=(29, 46), value=Tree('date', [Token('MONTH', 'February'), Token('DAY', '20'), Token('YEAR', '1991')]))
+Found: ScanMatch(range=(59, 75), value=Tree('date', [Token('MONTH', 'January'), Token('DAY', '26'), Token('YEAR', '1994')]))
 ```
 
 For an example scanning text for JSON, see [`examples/advanced/scan_json.py`][scan_json].

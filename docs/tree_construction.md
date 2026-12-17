@@ -87,6 +87,8 @@ Rules whose name begins with an underscore will be inlined into their containing
 ```perl
     start: "(" _greet ")"
     _greet: /\w+/ /\w+/
+
+    %ignore " "
 ```
 
 Lark will parse "(hello world)" as:
@@ -94,6 +96,11 @@ Lark will parse "(hello world)" as:
     start
         "hello"
         "world"
+
+Rule inlining is a tree-construction step, not grammar preprocessing. The parser still
+treats `_greet` as a separate non-terminal while parsing; it is removed only when the
+parse tree is built. This matters for LALR, where the separate non-terminal takes part
+in parsing and can affect conflict resolution.
 
 ### Conditionally inlining rules with `?`
 
@@ -105,6 +112,8 @@ Rules that receive a question mark (?) at the beginning of their definition, wil
     start: greet greet
     ?greet: "(" /\w+/ ")"
           | /\w+/ /\w+/
+
+    %ignore " "
 ```
 
 Lark will parse "hello world (planet)" as:

@@ -2899,6 +2899,24 @@ def _make_parser_test(LEXER, PARSER):
                 m, = parser.scan("aa")
                 self.assertEqual((m.range, m.value), ((0, 2), Tree('start', [])))
 
+        def test_concat_alternate(self):
+            # Concatenating regexes with top-level alternation
+            g = _Lark("""start: A
+                        A: /a|b/ /c|d/
+                     """)
+
+            r = g.parse('ac')
+            self.assertSequenceEqual(r.children, ['ac'])
+
+            r = g.parse('ad')
+            self.assertSequenceEqual(r.children, ['ad'])
+
+            r = g.parse('bd')
+            self.assertSequenceEqual(r.children, ['bd'])
+
+            self.assertRaises(lark.exceptions.UnexpectedCharacters, g.parse, 'a')
+            self.assertRaises(lark.exceptions.UnexpectedCharacters, g.parse, 'd')
+
 
     _NAME = "Test" + PARSER.capitalize() + LEXER.capitalize()
     _TestParser.__name__ = _NAME

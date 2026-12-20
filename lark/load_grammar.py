@@ -194,7 +194,7 @@ SMALL_FACTOR_THRESHOLD = 5
 REPEAT_BREAK_THRESHOLD = 50
 
 
-class FindRuleSize(Transformer):
+class FindRuleSize(Transformer_NonRecursive):
     def __init__(self, keep_all_tokens: bool):
         self.keep_all_tokens = keep_all_tokens
 
@@ -424,7 +424,7 @@ class SimplifyRule_Visitor(Visitor):
             tree.children = dedup_list(tree.children)   # dedup is expensive, so try to minimize its use
 
 
-class RuleTreeToText(Transformer):
+class RuleTreeToText(Transformer_NonRecursive):
     def expansions(self, x):
         return x
 

@@ -1,9 +1,10 @@
 import sys
 from copy import deepcopy
 
-from typing import List, Callable, Iterator, Union, Optional, Generic, TypeVar, TYPE_CHECKING
+from typing import Dict, List, Callable, Iterator, Union, Optional, Generic, TypeVar, TYPE_CHECKING
 
 from .lexer import Token
+from .utils import dfs_expand, dfs_postorder
 
 if TYPE_CHECKING:
     from .lexer import TerminalDef
@@ -76,16 +77,22 @@ class Tree(Generic[_Leaf_T]):
         return self.data
 
     def _pretty(self, level, indent_str):
-        yield f'{indent_str*level}{self._pretty_label()}'
-        if len(self.children) == 1 and not isinstance(self.children[0], Tree):
-            yield f'\t{self.children[0]}\n'
-        else:
-            yield '\n'
-            for n in self.children:
-                if isinstance(n, Tree):
-                    yield from n._pretty(level+1, indent_str)
+        def _children(node):
+            if isinstance(node, Tree) and not (
+                len(node.children) == 1 and not isinstance(node.children[0], Tree)
+            ):
+                return node.children
+            return ()
+
+        for node, depth in dfs_expand(self, _children, start_depth=level):
+            if isinstance(node, Tree):
+                yield f'{indent_str*depth}{node._pretty_label()}'
+                if len(node.children) == 1 and not isinstance(node.children[0], Tree):
+                    yield f'\t{node.children[0]}\n'
                 else:
-                    yield f'{indent_str*(level+1)}{n}\n'
+                    yield '\n'
+            else:
+                yield f'{indent_str*depth}{node}\n'
 
     def pretty(self, indent_str: str='  ') -> str:
         """Returns an indented string representation of the tree.
@@ -109,30 +116,77 @@ class Tree(Generic[_Leaf_T]):
 
     def _rich(self, parent):
         if parent:
-            tree = parent.add(f'[bold]{self.data}[/bold]')
+            root = parent.add(f'[bold]{self.data}[/bold]')
         else:
             import rich.tree
-            tree = rich.tree.Tree(self.data)
+            root = rich.tree.Tree(self.data)
 
-        for c in self.children:
-            if isinstance(c, Tree):
-                c._rich(tree)
-            else:
-                tree.add(f'[green]{c}[/green]')
+        def _expand(item):
+            node, rich_node = item
+            children = []
+            for c in node.children:
+                if isinstance(c, Tree):
+                    children.append((c, rich_node.add(f'[bold]{c.data}[/bold]')))
+                else:
+                    rich_node.add(f'[green]{c}[/green]')
+            return children
 
-        return tree
+        for _ in dfs_expand((self, root), _expand):
+            pass
+        return root
 
     def __eq__(self, other):
-        try:
-            return self.data == other.data and self.children == other.children
-        except AttributeError:
-            return False
+        def _expand_pair(pair):
+            a, b = pair
+            if (
+                a is not b
+                and isinstance(a, Tree)
+                and isinstance(b, Tree)
+                and (
+                    type(a.children) is type(b.children)
+                    or (isinstance(a.children, list) and isinstance(b.children, list))
+                )
+            ):
+                return list(zip(a.children, b.children))
+            return ()
+
+        for (a, b), _ in dfs_expand((self, other), _expand_pair):
+            if a is b:
+                continue
+            if isinstance(a, Tree) and isinstance(b, Tree):
+                if a.data != b.data or len(a.children) != len(b.children):
+                    return False
+                if not (
+                    type(a.children) is type(b.children)
+                    or (isinstance(a.children, list) and isinstance(b.children, list))
+                ) and a.children != b.children:
+                    return False
+            elif isinstance(a, Tree):
+                try:
+                    if a.data != b.data or a.children != b.children:
+                        return False
+                except AttributeError:
+                    return False
+            elif a != b:
+                return False
+        return True
 
     def __ne__(self, other):
         return not (self == other)
 
     def __hash__(self) -> int:
-        return hash((self.data, tuple(self.children)))
+        memo: Dict[int, int] = {}
+        for node in dfs_postorder(
+            self,
+            lambda n: [c for c in n.children if isinstance(c, Tree)],
+            dedup=True,
+            detect_cycles=True,
+        ):
+            child_hashes = tuple(
+                memo[id(c)] if isinstance(c, Tree) else hash(c) for c in node.children
+            )
+            memo[id(node)] = hash((node.data, child_hashes))
+        return memo[id(self)]
 
     def iter_subtrees(self) -> 'Iterator[Tree[_Leaf_T]]':
         """Depth-first iteration.
@@ -154,16 +208,9 @@ class Tree(Generic[_Leaf_T]):
 
         Iterates over all the subtrees, return nodes in order like pretty() does.
         """
-        stack = [self]
-        stack_append = stack.append
-        stack_pop = stack.pop
-        while stack:
-            node = stack_pop()
-            if not isinstance(node, Tree):
-                continue
-            yield node
-            for child in reversed(node.children):
-                stack_append(child)
+        for node, _ in dfs_expand(self, lambda n: n.children if isinstance(n, Tree) else ()):
+            if isinstance(node, Tree):
+                yield node
 
     def find_pred(self, pred: 'Callable[[Tree[_Leaf_T]], bool]') -> 'Iterator[Tree[_Leaf_T]]':
         """Returns all nodes of the tree that evaluate pred(node) as true."""
@@ -204,13 +251,10 @@ class Tree(Generic[_Leaf_T]):
         Example:
             >>> all_tokens = tree.scan_values(lambda v: isinstance(v, Token))
         """
-        for c in self.children:
-            if isinstance(c, Tree):
-                for t in c.scan_values(pred):
-                    yield t
-            else:
-                if pred(c):
-                    yield c
+        root: Branch[_Leaf_T] = self
+        for node, _ in dfs_expand(root, lambda n: n.children if isinstance(n, Tree) else ()):
+            if not isinstance(node, Tree) and pred(node):
+                yield node
 
     def __deepcopy__(self, memo):
         return type(self)(self.data, deepcopy(self.children, memo), meta=self._meta)

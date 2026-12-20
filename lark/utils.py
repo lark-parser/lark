@@ -2,7 +2,7 @@ import unicodedata
 import os
 from itertools import product
 from collections import deque
-from typing import Callable, Iterator, List, Optional, Tuple, Type, TypeVar, Union, Dict, Any, Sequence, Iterable, AbstractSet
+from typing import Callable, Iterator, List, Optional, Set, Tuple, Type, TypeVar, Union, Dict, Any, Sequence, Iterable, AbstractSet
 
 ###{standalone
 import sys, re
@@ -227,6 +227,55 @@ class TextSlice(Generic[AnyStr]):
 
 TextOrSlice = Union[AnyStr, 'TextSlice[AnyStr]']
 LarkInput = Union[AnyStr, TextSlice[AnyStr], Any]
+
+
+def dfs_expand(
+    node: T,
+    get_neighbors: Callable[[T], Sequence[T]],
+    start_depth: int = 0,
+) -> Iterator[Tuple[T, int]]:
+    """Depth-first pre-order traversal yielding (node, depth) pairs."""
+    stack: List[Tuple[T, int]] = [(node, start_depth)]
+    stack_append = stack.append
+    stack_pop = stack.pop
+    while stack:
+        current, depth = stack_pop()
+        yield current, depth
+        next_depth = depth + 1
+        for neighbor in reversed(get_neighbors(current)):
+            stack_append((neighbor, next_depth))
+
+
+def dfs_postorder(
+    node: T,
+    get_neighbors: Callable[[T], Sequence[T]],
+    *,
+    dedup: bool = False,
+    detect_cycles: bool = False,
+) -> Iterator[T]:
+    """Depth-first post-order traversal yielding each node after its neighbors."""
+    visited: Set[int] = set()
+    visiting: Set[int] = set()
+    stack: List[Tuple[T, bool]] = [(node, False)]
+    while stack:
+        current, expanded = stack.pop()
+        cid = id(current)
+        if expanded:
+            if detect_cycles:
+                visiting.discard(cid)
+            if dedup:
+                visited.add(cid)
+            yield current
+        else:
+            if dedup and cid in visited:
+                continue
+            if detect_cycles and cid in visiting:
+                raise RecursionError("Cycle detected during traversal")
+            if detect_cycles:
+                visiting.add(cid)
+            stack.append((current, True))
+            for neighbor in reversed(get_neighbors(current)):
+                stack.append((neighbor, False))
 
 ###}
 

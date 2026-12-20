@@ -1,7 +1,7 @@
 import sys
 from copy import deepcopy
 
-from typing import List, Callable, Iterator, Union, Optional, Generic, TypeVar, TYPE_CHECKING
+from typing import Any, Dict, List, Callable, Iterator, Set, Tuple, Union, Optional, Generic, TypeVar, TYPE_CHECKING
 
 from .lexer import Token
 
@@ -76,16 +76,19 @@ class Tree(Generic[_Leaf_T]):
         return self.data
 
     def _pretty(self, level, indent_str):
-        yield f'{indent_str*level}{self._pretty_label()}'
-        if len(self.children) == 1 and not isinstance(self.children[0], Tree):
-            yield f'\t{self.children[0]}\n'
-        else:
-            yield '\n'
-            for n in self.children:
-                if isinstance(n, Tree):
-                    yield from n._pretty(level+1, indent_str)
+        stack = [(self, level)]
+        while stack:
+            node, lvl = stack.pop()
+            if isinstance(node, Tree):
+                yield f'{indent_str*lvl}{node._pretty_label()}'
+                if len(node.children) == 1 and not isinstance(node.children[0], Tree):
+                    yield f'\t{node.children[0]}\n'
                 else:
-                    yield f'{indent_str*(level+1)}{n}\n'
+                    yield '\n'
+                    for n in reversed(node.children):
+                        stack.append((n, lvl + 1))
+            else:
+                yield f'{indent_str*lvl}{node}\n'
 
     def pretty(self, indent_str: str='  ') -> str:
         """Returns an indented string representation of the tree.
@@ -109,30 +112,86 @@ class Tree(Generic[_Leaf_T]):
 
     def _rich(self, parent):
         if parent:
-            tree = parent.add(f'[bold]{self.data}[/bold]')
+            root = parent.add(f'[bold]{self.data}[/bold]')
         else:
             import rich.tree
-            tree = rich.tree.Tree(self.data)
+            root = rich.tree.Tree(self.data)
 
-        for c in self.children:
-            if isinstance(c, Tree):
-                c._rich(tree)
-            else:
-                tree.add(f'[green]{c}[/green]')
+        stack = [(self, root)]
+        while stack:
+            node, rich_node = stack.pop()
+            children_to_push = []
+            for c in node.children:
+                if isinstance(c, Tree):
+                    child_rich = rich_node.add(f'[bold]{c.data}[/bold]')
+                    children_to_push.append((c, child_rich))
+                else:
+                    rich_node.add(f'[green]{c}[/green]')
+            stack.extend(reversed(children_to_push))
 
-        return tree
+        return root
 
     def __eq__(self, other):
-        try:
-            return self.data == other.data and self.children == other.children
-        except AttributeError:
-            return False
+        stack = [(self, other)]
+        while stack:
+            a, b = stack.pop()
+            if a is b:
+                continue
+            if isinstance(a, Tree) and isinstance(b, Tree):
+                if a.data != b.data or len(a.children) != len(b.children):
+                    return False
+                if type(a.children) is type(b.children) or (
+                    isinstance(a.children, list) and isinstance(b.children, list)
+                ):
+                    stack.extend(zip(a.children, b.children))
+                elif a.children != b.children:
+                    return False
+            elif isinstance(a, Tree):
+                try:
+                    if a.data != b.data or a.children != b.children:
+                        return False
+                except AttributeError:
+                    return False
+            elif a != b:
+                return False
+        return True
 
     def __ne__(self, other):
         return not (self == other)
 
     def __hash__(self) -> int:
-        return hash((self.data, tuple(self.children)))
+        memo: Dict[int, int] = {}
+        visiting: Set[int] = set()
+        stack: List[Tuple[Any, bool]] = [(self, False)]
+        values: List[int] = []
+        while stack:
+            node, expanded = stack.pop()
+            if expanded:
+                nid = id(node)
+                visiting.discard(nid)
+                n = len(node.children)
+                if n:
+                    child_hashes: Tuple[int, ...] = tuple(values[-n:])
+                    del values[-n:]
+                else:
+                    child_hashes = ()
+                h = hash((node.data, child_hashes))
+                memo[nid] = h
+                values.append(h)
+            elif isinstance(node, Tree):
+                nid = id(node)
+                if nid in memo:
+                    values.append(memo[nid])
+                elif nid in visiting:
+                    raise RecursionError("Cannot hash cyclic Tree")
+                else:
+                    visiting.add(nid)
+                    stack.append((node, True))
+                    for child in reversed(node.children):
+                        stack.append((child, False))
+            else:
+                values.append(hash(node))
+        return values[0]
 
     def iter_subtrees(self) -> 'Iterator[Tree[_Leaf_T]]':
         """Depth-first iteration.
@@ -204,10 +263,11 @@ class Tree(Generic[_Leaf_T]):
         Example:
             >>> all_tokens = tree.scan_values(lambda v: isinstance(v, Token))
         """
-        for c in self.children:
+        stack: List[Branch[_Leaf_T]] = list(reversed(self.children))
+        while stack:
+            c = stack.pop()
             if isinstance(c, Tree):
-                for t in c.scan_values(pred):
-                    yield t
+                stack.extend(reversed(c.children))
             else:
                 if pred(c):
                     yield c

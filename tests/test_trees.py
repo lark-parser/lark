@@ -8,6 +8,7 @@ import copy
 import pickle
 import functools
 
+from lark import Lark
 from lark.tree import Tree
 from lark.lexer import Token
 from lark.visitors import Visitor, Visitor_Recursive, Transformer, Interpreter, visit_children_decor, v_args, Discard, Transformer_InPlace, \
@@ -522,6 +523,55 @@ class TestTrees(TestCase):
                 visit_method(self.tree1)
             self.assertIn("visit_children_decor", str(e.exception))
             self.assertIn("Interpreter", str(e.exception))
+
+    def test_deep_tree_methods_iterative(self):
+        depth = 1500
+        t1 = Token('T', 'leaf')
+        t2 = Token('T', 'leaf')
+        t3 = Token('T', 'other')
+        for _ in range(depth):
+            t1 = Tree('n', [t1])
+            t2 = Tree('n', [t2])
+            t3 = Tree('n', [t3])
+
+        self.assertEqual(t1, t2)
+        self.assertNotEqual(t1, t3)
+        self.assertEqual(hash(t1), hash(t2))
+        self.assertEqual(list(t1.scan_values(lambda v: True)), [Token('T', 'leaf')])
+        self.assertEqual(list(t1.find_token('T')), [Token('T', 'leaf')])
+
+        pretty_lines = t1.pretty().splitlines()
+        self.assertEqual(len(pretty_lines), depth)
+        self.assertTrue(pretty_lines[-1].endswith('n\tleaf'))
+
+    def test_deep_tree_hash_dag_and_cycle(self):
+        dag = Token('T', 'x')
+        for _ in range(40):
+            dag = Tree('n', [dag, dag])
+        self.assertIsInstance(hash(dag), int)
+
+        cyc = Tree('n', [])
+        cyc.children.append(cyc)
+        with self.assertRaises(RecursionError):
+            hash(cyc)
+
+    def test_deep_grammar_nesting(self):
+        cases = [
+            "start: " + "(" * 1200 + '"a"' + ")" * 1200,
+            "start: " + "[" * 600 + '"a"' + "]" * 600,
+            'start: T\nT: ' + '(' * 1200 + '"a"' + ')' * 1200,
+        ]
+        for grammar in cases:
+            parser = Lark(grammar)
+            self.assertEqual(parser.parse('a').data, 'start')
+
+        g = 'start: expr\nexpr: "(" expr ")" | "a"'
+        parser = Lark(g, parser='lalr')
+        tree1 = parser.parse('(' * 1500 + 'a' + ')' * 1500)
+        tree2 = parser.parse('(' * 1500 + 'a' + ')' * 1500)
+        self.assertEqual(tree1, tree2)
+        self.assertEqual(hash(tree1), hash(tree2))
+        self.assertEqual(len(tree1.pretty().splitlines()), 1502)
 
 if __name__ == '__main__':
     unittest.main()

@@ -550,6 +550,12 @@ class TestTrees(TestCase):
             dag = Tree('n', [dag, dag])
         self.assertIsInstance(hash(dag), int)
 
+        shared = Tree('c', [Token('T', 'v')])
+        asym = Tree('a', [Tree('b', [shared]), shared])
+        expanded = Tree('a', [Tree('b', [Tree('c', [Token('T', 'v')])]), Tree('c', [Token('T', 'v')])])
+        self.assertEqual(hash(asym), hash(expanded))
+        self.assertEqual(list(asym.scan_values(lambda v: True)), [Token('T', 'v'), Token('T', 'v')])
+
         cyc = Tree('n', [])
         cyc.children.append(cyc)
         with self.assertRaises(RecursionError):

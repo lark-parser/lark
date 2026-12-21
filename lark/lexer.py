@@ -729,16 +729,19 @@ class ContextualLexer(Lexer):
             comparator = interegular.Comparator.from_regexes({t: t.pattern.to_regexp() for t in terminals})
         else:
             comparator = None
+        # Parse table entries also include nonterminals. Share lexers by the
+        # terminals they actually match, including ignored and postlex tokens.
+        terminal_names = frozenset(terminals_by_name)
+        always = terminal_names.intersection(set(conf.ignore).union(always_accept))
         lexer_by_tokens: Dict[FrozenSet[str], AbstractBasicLexer] = {}
         self.lexers = {}
         for state, accepts in states.items():
-            key = frozenset(accepts)
+            key = terminal_names.intersection(accepts) | always
             try:
                 lexer = lexer_by_tokens[key]
             except KeyError:
-                accepts = set(accepts) | set(conf.ignore) | set(always_accept)
                 lexer_conf = copy(trad_conf)
-                lexer_conf.terminals = [terminals_by_name[n] for n in accepts if n in terminals_by_name]
+                lexer_conf.terminals = [terminals_by_name[n] for n in key]
                 lexer = self.BasicLexer(lexer_conf, comparator)
                 lexer_by_tokens[key] = lexer
 

@@ -5,7 +5,7 @@ A tree templates is a tree that contains nodes that are template variables.
 """
 
 from typing import Union, Optional, Mapping, Dict, Tuple, Iterator
-
+from .tree import BaseTree
 from lark import Tree, Transformer
 from lark.exceptions import MissingVariableError
 
@@ -39,7 +39,7 @@ class TemplateConf:
             return _get_template_name(var)
 
         if (
-            isinstance(var, Tree)
+            isinstance(var, BaseTree)
             and var.data == "var"
             and len(var.children) > 0
             and isinstance(var.children[0], str)
@@ -53,7 +53,7 @@ class TemplateConf:
             assert self._parse
             template = self._parse(template)
 
-        if not isinstance(template, Tree):
+        if not isinstance(template, BaseTree):
             raise TypeError("template parser must return a Tree instance")
 
         return template
@@ -66,7 +66,7 @@ class TemplateConf:
         """
         template_var = self.test_var(template)
         if template_var:
-            if not isinstance(tree, Tree):
+            if not isinstance(tree, BaseTree):
                 raise TypeError(f"Template variables can only match Tree instances. Not {tree!r}")
             return {template_var: tree}
 
@@ -75,7 +75,7 @@ class TemplateConf:
                 return {}
             return None
 
-        assert isinstance(template, Tree) and isinstance(tree, Tree), f"template={template} tree={tree}"
+        assert isinstance(template, BaseTree) and isinstance(tree, BaseTree), f"template={template} tree={tree}"
 
         if template.data == tree.data and len(template.children) == len(tree.children):
             res: MatchResult = {}

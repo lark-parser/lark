@@ -4,7 +4,8 @@ import re
 from typing import List, Dict
 from collections import defaultdict
 
-from . import Tree, Token, Lark
+from . import Tree,  Token, Lark
+from .tree import BaseTree
 from .common import ParserConf
 from .exceptions import ConfigurationError
 from .parsers import earley
@@ -48,7 +49,7 @@ def _best_rules_from_group(rules: List[Rule]) -> List[Rule]:
 
 
 def _match(term, token):
-    if isinstance(token, Tree):
+    if isinstance(token, BaseTree):
         name, _args = parse_rulename(term.name)
         return token.data == name
     elif isinstance(token, Token):

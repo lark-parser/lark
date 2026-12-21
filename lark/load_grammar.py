@@ -21,7 +21,7 @@ from .grammar import RuleOptions, Rule, Terminal, NonTerminal, Symbol, TOKEN_DEF
 from .utils import classify, dedup_list
 from .exceptions import GrammarError, UnexpectedCharacters, UnexpectedToken, ParseError, UnexpectedInput
 
-from .tree import Tree, SlottedTree as ST
+from .tree import Tree, BaseTree, SlottedTree as ST
 from .visitors import Transformer, Visitor, v_args, Transformer_InPlace, Transformer_NonRecursive
 inline_args = v_args(inline=True)
 
@@ -400,7 +400,7 @@ class SimplifyRule_Visitor(Visitor):
         self._flatten(tree)
 
         for i, child in enumerate(tree.children):
-            if isinstance(child, Tree) and child.data == 'expansions':
+            if isinstance(child, BaseTree) and child.data == 'expansions':
                 tree.data = 'expansions'
                 tree.children = [self.visit(ST('expansion', [option if i == j else other
                                                              for j, other in enumerate(tree.children)]))
@@ -667,7 +667,7 @@ class TerminalTreeToPattern(Transformer_NonRecursive):
 class ValidateSymbols(Transformer_InPlace):
     def value(self, v):
         v ,= v
-        assert isinstance(v, (Tree, Symbol))
+        assert isinstance(v, (BaseTree, Symbol))
         return v
 
 
@@ -890,7 +890,7 @@ def resolve_term_references(term_dict):
                     exp.children[0] = term_value
                     changed = True
                 else:
-                    assert isinstance(item, Tree)
+                    assert isinstance(item, BaseTree)
         if not changed:
             break
 
@@ -1156,14 +1156,14 @@ class GrammarBuilder:
         # TODO: think about what to do with 'options'
         base = d.tree
 
-        assert isinstance(base, Tree) and base.data == 'expansions'
+        assert isinstance(base, BaseTree) and base.data == 'expansions'
         base.children.insert(0, exp)
 
     def _ignore(self, exp_or_name):
         if isinstance(exp_or_name, str):
             self._ignore_names.append(exp_or_name)
         else:
-            assert isinstance(exp_or_name, Tree)
+            assert isinstance(exp_or_name, BaseTree)
             t = exp_or_name
             if t.data == 'expansions' and len(t.children) == 1:
                 t2 ,= t.children
@@ -1187,7 +1187,7 @@ class GrammarBuilder:
             path_node, = stmt.children
             arg1 = None
 
-        if isinstance(arg1, Tree):  # Multi import
+        if isinstance(arg1, BaseTree):  # Multi import
             dotted_path = tuple(path_node.children)
             names = arg1.children
             aliases = dict(zip(names, names))  # Can't have aliased multi import, so all aliases will be the same as names

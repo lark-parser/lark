@@ -2,7 +2,7 @@ from typing import TypeVar, Tuple, List, Callable, Generic, Type, Union, Optiona
 from abc import ABC
 
 from .utils import combine_alternatives
-from .tree import Tree, Branch
+from .tree import Tree, BaseTree, Branch
 from .exceptions import VisitError, GrammarError
 from .lexer import Token
 
@@ -142,7 +142,7 @@ class Transformer(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
 
     def _transform_children(self, children):
         for c in children:
-            if isinstance(c, Tree):
+            if isinstance(c, BaseTree):
                 res = self._transform_tree(c)
             elif self.__visit_tokens__ and isinstance(c, Token):
                 res = self._call_userfunc_token(c)
@@ -301,13 +301,13 @@ class Transformer_NonRecursive(Transformer[_Leaf_T, _Return_T]):
         while q:
             t = q.pop()
             rev_postfix.append(t)
-            if isinstance(t, Tree):
+            if isinstance(t, BaseTree):
                 q += t.children
 
         # Postfix to tree
         stack: List = []
         for x in reversed(rev_postfix):
-            if isinstance(x, Tree):
+            if isinstance(x, BaseTree):
                 size = len(x.children)
                 if size:
                     # Discarded children are kept on the stack as placeholders, so
@@ -387,7 +387,7 @@ class Visitor_Recursive(VisitorBase, Generic[_Leaf_T]):
     def visit(self, tree: Tree[_Leaf_T]) -> Tree[_Leaf_T]:
         "Visits the tree, starting with the leaves and finally the root (bottom-up)"
         for child in tree.children:
-            if isinstance(child, Tree):
+            if isinstance(child, BaseTree):
                 self.visit(child)
 
         self._call_userfunc(tree)
@@ -398,7 +398,7 @@ class Visitor_Recursive(VisitorBase, Generic[_Leaf_T]):
         self._call_userfunc(tree)
 
         for child in tree.children:
-            if isinstance(child, Tree):
+            if isinstance(child, BaseTree):
                 self.visit_topdown(child)
 
         return tree
@@ -435,7 +435,7 @@ class Interpreter(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
         "Visit all the children of this tree and return the results as a list."
         return [
             self._visit_tree(child)
-            if isinstance(child, Tree)
+            if isinstance(child, BaseTree)
             else child
             for child in tree.children
         ]

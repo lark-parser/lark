@@ -523,5 +523,20 @@ class TestTrees(TestCase):
             self.assertIn("visit_children_decor", str(e.exception))
             self.assertIn("Interpreter", str(e.exception))
 
+    def test_slotted_tree_has_no_dict(self):
+        from lark.tree import BaseTree, SlottedTree
+
+        t = Tree('a', [])
+        st = SlottedTree('a', [])
+
+        self.assertTrue(hasattr(t, '__dict__'))
+        self.assertFalse(hasattr(st, '__dict__'))
+        self.assertIsInstance(t, BaseTree)
+        self.assertIsInstance(st, BaseTree)
+
+        t.custom_attr = 123
+        self.assertEqual(t.custom_attr, 123)
+
+
 if __name__ == '__main__':
     unittest.main()

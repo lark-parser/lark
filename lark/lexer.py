@@ -3,7 +3,7 @@
 from abc import abstractmethod, ABC
 import re
 from typing import (
-    TypeVar, Type, Dict, Iterator, Collection, Callable, Optional, FrozenSet, Any,
+    TypeVar, Type, List, Dict, Iterator, Collection, Callable, Optional, FrozenSet, Any,
     AnyStr, ClassVar, TYPE_CHECKING, overload
 )
 from types import ModuleType
@@ -459,11 +459,14 @@ class LexerState:
     (Lexer objects are only instantiated per grammar, not per text)
     """
 
-    __slots__ = 'text', 'line_ctr', 'last_token'
+    __slots__ = 'text', 'line_ctr', 'last_token', 'ignored_tokens'
 
     text: TextSlice
     line_ctr: LineCounter
     last_token: Optional[Token]
+    # Set by ``Lark.parse(collect_ignored=...)``. Deliberately not carried over by
+    # ``__copy__``, so lexing ahead on a copied parser doesn't add duplicates.
+    ignored_tokens: Optional[List[Token]]
 
     def __init__(self, text: TextSlice, line_ctr: Optional[LineCounter] = None, last_token: Optional[Token]=None):
         if isinstance(text, TextSlice):
@@ -476,6 +479,7 @@ class LexerState:
         self.text = text
         self.line_ctr = line_ctr
         self.last_token = last_token
+        self.ignored_tokens = None
 
 
     def __eq__(self, other):
@@ -689,14 +693,17 @@ class BasicLexer(AbstractBasicLexer):
             value, type_ = res
 
             ignored = type_ in self.ignore_types
+            collected = lex_state.ignored_tokens if ignored else None
             t = None
-            if not ignored or type_ in self.callback:
+            if not ignored or type_ in self.callback or collected is not None:
                 t = Token(type_, value, line_ctr.char_pos, line_ctr.line, line_ctr.column)
             line_ctr.feed(value, type_ in self.newline_types)
             if t is not None:
                 t.end_line = line_ctr.line
                 t.end_column = line_ctr.column
                 t.end_pos = line_ctr.char_pos
+                if collected is not None:
+                    collected.append(t)
                 if t.type in self.callback:
                     t = self.callback[t.type](t)
                 if not ignored:

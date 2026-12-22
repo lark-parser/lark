@@ -136,14 +136,26 @@ class ParsingFrontend(Serialize):
             return cls.from_text(self.lexer, text)
         return cls.from_custom_input(self.lexer, text)
 
-    def parse(self, text: Optional[LarkInput], start=None, on_error=None):
+    def _verify_can_collect_ignored(self) -> None:
+        # Only the built-in lexers fill LexerState.ignored_tokens; reject the rest
+        # rather than silently returning an empty list.
+        plugins = self.options._plugins if self.options else {}
+        if (self.skip_lexer or isinstance(self.lexer_conf.lexer_type, type)
+                or any(name in plugins for name in ('LexerThread', 'BasicLexer', 'ContextualLexer'))):
+            raise ConfigurationError("collect_ignored requires the built-in 'basic' or 'contextual' lexer")
+
+    def parse(self, text: Optional[LarkInput], start=None, on_error=None, collect_ignored=None):
         if self.lexer_conf.lexer_type in ("dynamic", "dynamic_complete"):
             if isinstance(text, TextSlice) and not text.is_complete_text():
                 raise TypeError(f"Lexer {self.lexer_conf.lexer_type} does not support text slices.")
 
         chosen_start = self._verify_start(start)
         kw = {} if on_error is None else {'on_error': on_error}
+        if collect_ignored is not None:
+            self._verify_can_collect_ignored()
         stream = self._make_lexer_thread(text)
+        if collect_ignored is not None and isinstance(stream, LexerThread) and stream.state is not None:
+            stream.state.ignored_tokens = collect_ignored
         return self.parser.parse(stream, chosen_start, **kw)
 
     def parse_interactive(self, text: Optional[TextOrSlice]=None, start=None):

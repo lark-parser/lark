@@ -133,8 +133,12 @@ class ParsingFrontend(Serialize):
         if text is None:
             return cls(self.lexer, None)
         if isinstance(text, (str, bytes, TextSlice)):
-            return cls.from_text(self.lexer, text)
-        return cls.from_custom_input(self.lexer, text)
+            thread = cls.from_text(self.lexer, text)
+        else:
+            thread = cls.from_custom_input(self.lexer, text)
+        if self.options and self.options.debug and thread.state is not None:
+            thread.state.token_history = []
+        return thread
 
     def parse(self, text: Optional[LarkInput], start=None, on_error=None):
         if self.lexer_conf.lexer_type in ("dynamic", "dynamic_complete"):

@@ -8,6 +8,9 @@ if TYPE_CHECKING:
 
 ###{standalone
 
+# How many of the tokens in ``token_history`` an error message shows
+_MAX_SHOWN_TOKENS = 10
+
 class LarkError(Exception):
     pass
 
@@ -205,7 +208,7 @@ class UnexpectedCharacters(LexError, UnexpectedInput):
         if self.allowed:
             message += self._format_expected(self.allowed)
         if self.token_history:
-            message += '\nPrevious tokens: %s\n' % ', '.join(repr(t) for t in self.token_history)
+            message += '\nPrevious tokens: %s\n' % ', '.join(repr(t) for t in self.token_history[-_MAX_SHOWN_TOKENS:])
         return message
 
 
@@ -255,7 +258,7 @@ class UnexpectedToken(ParseError, UnexpectedInput):
         message = ("Unexpected token %r at line %s, column %s.\n%s"
                    % (self.token, self.line, self.column, self._format_expected(self.accepts or self.expected)))
         if self.token_history:
-            message += "Previous tokens: %r\n" % self.token_history
+            message += "Previous tokens: %r\n" % self.token_history[-_MAX_SHOWN_TOKENS:]
 
         return message
 

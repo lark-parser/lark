@@ -82,6 +82,8 @@ class LarkOptions(Serialize):
             The start symbol. Either a string, or a list of strings for multiple possible starts (Default: "start")
     debug
             Display debug information and extra warnings. Use only when debugging (Default: ``False``)
+            The built-in basic and contextual lexers also keep every token they return, and lexer errors
+            report all of them in ``token_history``, instead of only the last one.
             When used with Earley, it generates a forest graph as "sppf.png", if 'dot' is installed.
     strict
             Throw an exception on any potential ambiguity, including shift/reduce conflicts, and regex collisions.
@@ -689,6 +691,8 @@ class Lark(Serialize, Generic[_Return_T]):
         else:
             lexer = self.lexer
         lexer_thread = LexerThread.from_text(lexer, text)
+        if self.options.debug and lexer_thread.state is not None:
+            lexer_thread.state.token_history = []
         stream = lexer_thread.lex(None)
         if self.options.postlex:
             return self.options.postlex.process(stream)

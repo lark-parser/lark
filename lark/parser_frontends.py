@@ -6,7 +6,7 @@ from .utils import get_regexp_width, Serialize, TextOrSlice, TextSlice, LarkInpu
 from .lexer import LexerThread, LineCounter, Token, _TextSlice_WithLineCount, BasicLexer, ContextualLexer, Lexer
 from .parsers import earley, xearley, cyk
 from .parsers.lalr_parser import LALR_Parser
-from .tree import Tree
+from .tree import Tree, BaseTree
 from .common import LexerConf, ParserConf, _ParserArgType, _LexerArgType
 
 if TYPE_CHECKING:
@@ -356,7 +356,7 @@ class CYK_FrontEnd:
     def _transform(self, tree):
         subtrees = list(tree.iter_subtrees())
         for subtree in subtrees:
-            subtree.children = [self._apply_callback(c) if isinstance(c, Tree) else c for c in subtree.children]
+            subtree.children = [self._apply_callback(c) if isinstance(c, BaseTree) else c for c in subtree.children]
 
         return self._apply_callback(tree)
 

@@ -2,7 +2,7 @@ from typing import TypeVar, Tuple, List, Callable, Generic, Type, Union, Optiona
 from abc import ABC
 
 from .utils import combine_alternatives
-from .tree import Tree, Branch
+from .tree import Tree, BaseTree, Branch
 from .exceptions import VisitError, GrammarError
 from .lexer import Token
 
@@ -142,7 +142,7 @@ class Transformer(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
 
     def _transform_children(self, children):
         for c in children:
-            if isinstance(c, Tree):
+            if isinstance(c, BaseTree):
                 res = self._transform_tree(c)
             elif self.__visit_tokens__ and isinstance(c, Token):
                 res = self._call_userfunc_token(c)
@@ -156,7 +156,7 @@ class Transformer(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
         children = list(self._transform_children(tree.children))
         return self._call_userfunc(tree, children)
 
-    def transform(self, tree: Tree[_Leaf_T]) -> _Return_T:
+    def transform(self, tree: BaseTree[_Leaf_T]) -> _Return_T:
         "Transform the given tree, and return the final result"
         res = list(self._transform_children([tree]))
         if not res:
@@ -279,7 +279,7 @@ class Transformer_InPlace(Transformer[_Leaf_T, _Return_T]):
     def _transform_tree(self, tree):           # Cancel recursion
         return self._call_userfunc(tree)
 
-    def transform(self, tree: Tree[_Leaf_T]) -> _Return_T:
+    def transform(self, tree: BaseTree[_Leaf_T]) -> _Return_T:
         for subtree in tree.iter_subtrees():
             subtree.children = list(self._transform_children(subtree.children))
 
@@ -294,20 +294,20 @@ class Transformer_NonRecursive(Transformer[_Leaf_T, _Return_T]):
     Useful for huge trees.
     """
 
-    def transform(self, tree: Tree[_Leaf_T]) -> _Return_T:
+    def transform(self, tree: BaseTree[_Leaf_T]) -> _Return_T:
         # Tree to postfix
         rev_postfix = []
         q: List[Branch[_Leaf_T]] = [tree]
         while q:
             t = q.pop()
             rev_postfix.append(t)
-            if isinstance(t, Tree):
+            if isinstance(t, BaseTree):
                 q += t.children
 
         # Postfix to tree
         stack: List = []
         for x in reversed(rev_postfix):
-            if isinstance(x, Tree):
+            if isinstance(x, BaseTree):
                 size = len(x.children)
                 if size:
                     # Discarded children are kept on the stack as placeholders, so
@@ -363,7 +363,7 @@ class Visitor(VisitorBase, ABC, Generic[_Leaf_T]):
     Visiting a node calls its methods (provided by the user via inheritance) according to ``tree.data``
     """
 
-    def visit(self, tree: Tree[_Leaf_T]) -> Tree[_Leaf_T]:
+    def visit(self, tree: BaseTree[_Leaf_T]) -> BaseTree[_Leaf_T]:
         "Visits the tree, starting with the leaves and finally the root (bottom-up)"
         for subtree in tree.iter_subtrees():
             self._call_userfunc(subtree)
@@ -384,21 +384,21 @@ class Visitor_Recursive(VisitorBase, Generic[_Leaf_T]):
     Slightly faster than the non-recursive version.
     """
 
-    def visit(self, tree: Tree[_Leaf_T]) -> Tree[_Leaf_T]:
+    def visit(self, tree: BaseTree[_Leaf_T]) -> BaseTree[_Leaf_T]:
         "Visits the tree, starting with the leaves and finally the root (bottom-up)"
         for child in tree.children:
-            if isinstance(child, Tree):
+            if isinstance(child, BaseTree):
                 self.visit(child)
 
         self._call_userfunc(tree)
         return tree
 
-    def visit_topdown(self,tree: Tree[_Leaf_T]) -> Tree[_Leaf_T]:
+    def visit_topdown(self,tree: BaseTree[_Leaf_T]) -> BaseTree[_Leaf_T]:
         "Visit the tree, starting at the root, and ending at the leaves (top-down)"
         self._call_userfunc(tree)
 
         for child in tree.children:
-            if isinstance(child, Tree):
+            if isinstance(child, BaseTree):
                 self.visit_topdown(child)
 
         return tree
@@ -416,14 +416,14 @@ class Interpreter(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
     This allows the user to implement branching and loops.
     """
 
-    def visit(self, tree: Tree[_Leaf_T]) -> _Return_T:
+    def visit(self, tree: BaseTree[_Leaf_T]) -> _Return_T:
         "Visit the tree, starting with the root and finally the leaves (top-down)."
         # There are no guarantees on the type of the value produced by calling a user func for a
         # child will produce. So only annotate the public method and use an internal method when
         # visiting child trees.
         return self._visit_tree(tree)
 
-    def _visit_tree(self, tree: Tree[_Leaf_T]):
+    def _visit_tree(self, tree: BaseTree[_Leaf_T]):
         f = getattr(self, tree.data)
         wrapper = getattr(f, 'visit_wrapper', None)
         if wrapper is not None:
@@ -431,11 +431,11 @@ class Interpreter(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
         else:
             return f(tree)
 
-    def visit_children(self, tree: Tree[_Leaf_T]) -> List:
+    def visit_children(self, tree: BaseTree[_Leaf_T]) -> List:
         "Visit all the children of this tree and return the results as a list."
         return [
             self._visit_tree(child)
-            if isinstance(child, Tree)
+            if isinstance(child, BaseTree)
             else child
             for child in tree.children
         ]

@@ -4,7 +4,7 @@
 from typing import Dict, Callable, Iterable, Optional
 
 from .lark import Lark
-from .tree import Tree, ParseTree
+from .tree import Tree, BaseTree, ParseTree
 from .visitors import Transformer_InPlace
 from .lexer import Token, PatternStr, TerminalDef
 from .grammar import Terminal, Symbol
@@ -89,7 +89,7 @@ class Reconstructor(TreeMatcher):
 
         res = self.write_tokens.transform(unreduced_tree)
         for item in res:
-            if isinstance(item, Tree):
+            if isinstance(item, BaseTree):
                 child_rulename = getattr(item.meta, "orig_rulename", None)
                 yield from self._reconstruct(item, child_rulename)
             else:

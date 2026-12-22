@@ -4,7 +4,7 @@ from typing import List
 
 from .exceptions import GrammarError, ConfigurationError
 from .lexer import Token
-from .tree import Tree
+from .tree import Tree, BaseTree
 from .visitors import Transformer_InPlace
 from .visitors import _vargs_meta, _vargs_meta_inline
 
@@ -33,7 +33,7 @@ class PropagatePositions:
     def __call__(self, children):
         res = self.node_builder(children)
 
-        if isinstance(res, Tree):
+        if isinstance(res, BaseTree):
             # Calculate positions while the tree is streaming, according to the rule:
             # - nodes start at the start of their first child's container,
             #   and end at the end of their last child's container.
@@ -72,7 +72,7 @@ class PropagatePositions:
         for c in children:
             if self.node_filter is not None and not self.node_filter(c):
                 continue
-            if isinstance(c, Tree):
+            if isinstance(c, BaseTree):
                 if not c.meta.empty:
                     return c.meta
             elif isinstance(c, Token):

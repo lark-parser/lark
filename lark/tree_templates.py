@@ -4,14 +4,14 @@ A tree templates is a tree that contains nodes that are template variables.
 
 """
 
-from typing import Union, Optional, Mapping, Dict, Tuple, Iterator
-
+from typing import Union, Optional, Mapping, Dict, Tuple, Iterator, Any
+from .tree import BaseTree
 from lark import Tree, Transformer
 from lark.exceptions import MissingVariableError
 
 Branch = Union[Tree[str], str]
-TreeOrCode = Union[Tree[str], str]
-MatchResult = Dict[str, Tree]
+TreeOrCode = Union[BaseTree[str], str]
+MatchResult = Dict[str, BaseTree[Any]]
 _TEMPLATE_MARKER = '$'
 
 
@@ -26,7 +26,7 @@ class TemplateConf:
     def __init__(self, parse=None):
         self._parse = parse
 
-    def test_var(self, var: Union[Tree[str], str]) -> Optional[str]:
+    def test_var(self, var: Union[BaseTree[str], str]) -> Optional[str]:
         """Given a tree node, if it is a template variable return its name. Otherwise, return None.
 
         This method may be overridden for customization
@@ -39,7 +39,7 @@ class TemplateConf:
             return _get_template_name(var)
 
         if (
-            isinstance(var, Tree)
+            isinstance(var, BaseTree)
             and var.data == "var"
             and len(var.children) > 0
             and isinstance(var.children[0], str)
@@ -48,12 +48,12 @@ class TemplateConf:
 
         return None
 
-    def _get_tree(self, template: TreeOrCode) -> Tree[str]:
+    def _get_tree(self, template: TreeOrCode) -> BaseTree[str]:
         if isinstance(template, str):
             assert self._parse
             template = self._parse(template)
 
-        if not isinstance(template, Tree):
+        if not isinstance(template, BaseTree):
             raise TypeError("template parser must return a Tree instance")
 
         return template
@@ -61,12 +61,12 @@ class TemplateConf:
     def __call__(self, template: Tree[str]) -> 'Template':
         return Template(template, conf=self)
 
-    def _match_tree_template(self, template: TreeOrCode, tree: Branch) -> Optional[MatchResult]:
+    def _match_tree_template(self, template: TreeOrCode, tree: TreeOrCode) -> Optional[MatchResult]:
         """Returns dict of {var: match} if found a match, else None
         """
         template_var = self.test_var(template)
         if template_var:
-            if not isinstance(tree, Tree):
+            if not isinstance(tree, BaseTree):
                 raise TypeError(f"Template variables can only match Tree instances. Not {tree!r}")
             return {template_var: tree}
 
@@ -75,7 +75,7 @@ class TemplateConf:
                 return {}
             return None
 
-        assert isinstance(template, Tree) and isinstance(tree, Tree), f"template={template} tree={tree}"
+        assert isinstance(template, BaseTree) and isinstance(tree, BaseTree), f"template={template} tree={tree}"
 
         if template.data == tree.data and len(template.children) == len(tree.children):
             res: MatchResult = {}
@@ -97,12 +97,12 @@ class TemplateConf:
 
 
 class _ReplaceVars(Transformer[str, Tree[str]]):
-    def __init__(self, conf: TemplateConf, vars: Mapping[str, Tree[str]]) -> None:
+    def __init__(self, conf: TemplateConf, vars: Mapping[str, BaseTree[str]]) -> None:
         super().__init__()
         self._conf = conf
         self._vars = vars
 
-    def __default__(self, data, children, meta) -> Tree[str]:
+    def __default__(self, data, children, meta) -> BaseTree[str]:
         tree = super().__default__(data, children, meta)
 
         var = self._conf.test_var(tree)
@@ -143,7 +143,7 @@ class Template:
         tree = self.conf._get_tree(tree)
         return self.conf._match_tree_template(self.tree, tree)
 
-    def search(self, tree: TreeOrCode) -> Iterator[Tuple[Tree[str], MatchResult]]:
+    def search(self, tree: TreeOrCode) -> Iterator[Tuple[BaseTree[str], MatchResult]]:
         """Search for all occurrences of the tree template inside ``tree``.
         """
         tree = self.conf._get_tree(tree)
@@ -152,7 +152,7 @@ class Template:
             if res is not None:
                 yield subtree, res
 
-    def apply_vars(self, vars: Mapping[str, Tree[str]]) -> Tree[str]:
+    def apply_vars(self, vars: Mapping[str, BaseTree[str]]) -> BaseTree[str]:
         """Apply vars to the template tree
         """
         return _ReplaceVars(self.conf, vars).transform(self.tree)

@@ -109,3 +109,19 @@ ScanMatch
 A single match yielded by :meth:`Lark.scan`.
 
 .. autoclass:: lark.ScanMatch
+
+Tree Templates
+--------------
+
+See also the :doc:`tree_templates` guide.
+
+.. autoclass:: lark.tree_templates.TemplateConf
+    :members: test_var
+
+.. autoclass:: lark.tree_templates.Template
+    :members: match, search, apply_vars
+
+.. autoclass:: lark.tree_templates.TemplateTranslator
+    :members: translate
+
+.. autofunction:: lark.tree_templates.translate

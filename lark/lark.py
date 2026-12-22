@@ -712,7 +712,8 @@ class Lark(Serialize, Generic[_Return_T]):
         """
         return self.parser.parse_interactive(text, start=start)
 
-    def parse(self, text: LarkInput, start: Optional[str]=None, on_error: 'Optional[Callable[[UnexpectedInput], bool]]'=None) -> _Return_T:
+    def parse(self, text: LarkInput, start: Optional[str]=None, on_error: 'Optional[Callable[[UnexpectedInput], bool]]'=None,
+              collect_ignored: Optional[List[Token]]=None) -> _Return_T:
         """Parse the given text, according to the options provided.
 
         Parameters:
@@ -723,6 +724,10 @@ class Lark(Serialize, Generic[_Return_T]):
             on_error (function, optional): if provided, will be called on UnexpectedInput error,
                 with the exception as its argument. Return true to resume parsing, or false to raise the exception.
                 LALR only. See examples/advanced/error_handling.py for an example of how to use on_error.
+            collect_ignored (list, optional): if provided, the tokens matched by ``%ignore`` are appended
+                to this list, in the order they appear. Pass a new list to each call to keep their results
+                separate, e.g. when calling ``parse()`` from several threads.
+                Requires the built-in ``basic`` or ``contextual`` lexer.
 
         Returns:
             If a transformer is supplied to ``__init__``, returns whatever is the
@@ -735,7 +740,7 @@ class Lark(Serialize, Generic[_Return_T]):
         """
         if on_error is not None and self.options.parser != 'lalr':
             raise NotImplementedError("The on_error option is only implemented for the LALR(1) parser.")
-        return self.parser.parse(text, start=start, on_error=on_error)
+        return self.parser.parse(text, start=start, on_error=on_error, collect_ignored=collect_ignored)
 
     def scan(self, text: TextOrSlice, start: Optional[str]=None) -> Iterator['ScanMatch[_Return_T]']:
         """Scan the input text for non-overlapping matches of this grammar.

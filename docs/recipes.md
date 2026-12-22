@@ -79,6 +79,36 @@ Prints out:
 
 *Note: We don't have to return a token, because comments are ignored*
 
+The callback above appends every call's comments to the same list. To get them
+separately for each call, for example when several threads share one parser,
+pass a list to `parse()` instead:
+
+```python
+parser = Lark("""
+    start: INT*
+
+    COMMENT: /#.*/
+
+    %import common (INT, WS)
+    %ignore COMMENT
+    %ignore WS
+""", parser="lalr")
+
+ignored = []
+parser.parse("1 2 3  # hello", collect_ignored=ignored)
+
+print([t for t in ignored if t.type == 'COMMENT'])
+```
+
+Prints out:
+
+```python
+[Token('COMMENT', '# hello')]
+```
+
+`collect_ignored` receives every ignored token, including whitespace, and requires
+the `basic` or `contextual` lexer.
+
 
 ## CollapseAmbiguities
 

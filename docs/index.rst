@@ -37,6 +37,7 @@ Welcome to Lark's documentation!
    tree_construction
    classes
    visitors
+   tree_templates
    forest
    tools
 
@@ -103,6 +104,7 @@ Resources
    -  :doc:`grammar`
    -  :doc:`tree_construction`
    -  :doc:`visitors`
+   -  :doc:`tree_templates`
    -  :doc:`forest`
    -  :doc:`classes`
    -  :doc:`tools`

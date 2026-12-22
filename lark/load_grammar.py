@@ -682,10 +682,14 @@ class Grammar(Serialize):
     rule_defs: List[Tuple[str, Tuple[str, ...], Tree, RuleOptions]]
     ignore: List[str]
 
-    def __init__(self, rule_defs: List[Tuple[str, Tuple[str, ...], Tree, RuleOptions]], term_defs: List[Tuple[str, Tuple[Tree, int]]], ignore: List[str]) -> None:
+    # Where each definition appears in its grammar, for log messages. Not serialized.
+    locations: Dict[str, str] = {}
+
+    def __init__(self, rule_defs: List[Tuple[str, Tuple[str, ...], Tree, RuleOptions]], term_defs: List[Tuple[str, Tuple[Tree, int]]], ignore: List[str], locations: Optional[Dict[str, str]]=None) -> None:
         self.term_defs = term_defs
         self.rule_defs = rule_defs
         self.ignore = ignore
+        self.locations = locations or {}
 
     __serialize_fields__ = 'term_defs', 'rule_defs', 'ignore'
 
@@ -729,6 +733,7 @@ class Grammar(Serialize):
         # 3. Convert EBNF to BNF (and apply step 1 & 2)
         ebnf_to_bnf = EBNF_to_BNF()
         rules = []
+        helper_sources: Dict[str, str] = {}  # Generated rule name -> name of the rule it came from
         i = 0
         while i < len(rule_defs):  # We have to do it like this because rule_defs might grow due to templates
             name, params, rule_tree, options = rule_defs[i]
@@ -740,7 +745,10 @@ class Grammar(Serialize):
             ebnf_to_bnf.prefix = name
             anon_tokens_transf.rule_options = rule_options
             tree = transformer.transform(rule_tree)
+            first_helper = len(ebnf_to_bnf.new_rules)
             res: Tree = ebnf_to_bnf.transform(tree)
+            for helper_name, _tree, _options in ebnf_to_bnf.new_rules[first_helper:]:
+                helper_sources[helper_name] = name
             rules.append((name, res, options))
         rules += ebnf_to_bnf.new_rules
 
@@ -791,6 +799,12 @@ class Grammar(Serialize):
             # Remove duplicates
             compiled_rules = list(OrderedSet(compiled_rules))
 
+        def defined_at(name):
+            # Template instances are named "template{args}"
+            name = helper_sources.get(name, name).split('{')[0]
+            location = self.locations.get(name)
+            return '' if location is None else ' (%s)' % location
+
         # Filter out unused rules
         while True:
             c = len(compiled_rules)
@@ -801,7 +815,7 @@ class Grammar(Serialize):
             used_rules |= {NonTerminal(s) for s in start}
             compiled_rules, unused = classify_bool(compiled_rules, lambda r: r.origin in used_rules)
             for r in unused:
-                logger.debug("Unused rule: %s", r)
+                logger.debug("Unused rule: %s%s", r, defined_at(r.origin.name))
             if len(compiled_rules) == c:
                 break
 
@@ -812,7 +826,7 @@ class Grammar(Serialize):
                                  if isinstance(t, Terminal)}
             terminals, unused = classify_bool(terminals, lambda t: t.name in used_terms or t.name in self.ignore or t.name in terminals_to_keep)
             if unused:
-                logger.debug("Unused terminals: %s", [t.name for t in unused])
+                logger.debug("Unused terminals: %s", ', '.join(t.name + defined_at(t.name) for t in unused))
 
         return terminals, compiled_rules, self.ignore
 
@@ -1054,6 +1068,16 @@ def _mangle_definition_tree(exp, mangle):
 
     return exp
 
+def _definition_location(tree, grammar_name):
+    """Describe where a 'rule' or 'term' statement appears, for log messages"""
+    name = tree.children[1 if tree.data == 'rule' else 0]
+    location = 'line %d' % name.line
+    if isinstance(grammar_name, PackageResource):
+        return '%s of %s' % (location, os.path.join(*grammar_name))
+    if grammar_name not in ('<string>', '<?>'):
+        return '%s of %s' % (location, grammar_name)
+    return location
+
 def _make_rule_tuple(modifiers_tree, name, params, priority_tree, expansions):
     if modifiers_tree.children:
         m ,= modifiers_tree.children
@@ -1079,11 +1103,12 @@ def _make_rule_tuple(modifiers_tree, name, params, priority_tree, expansions):
 
 
 class Definition:
-    def __init__(self, is_term, tree, params=(), options=None):
+    def __init__(self, is_term, tree, params=(), options=None, location=None):
         self.is_term = is_term
         self.tree = tree
         self.params = tuple(params)
         self.options = options
+        self.location = location
 
 class GrammarBuilder:
 
@@ -1127,7 +1152,7 @@ class GrammarBuilder:
         return options
 
 
-    def _define(self, name, is_term, exp, params=(), options=None, *, override=False):
+    def _define(self, name, is_term, exp, params=(), options=None, *, override=False, location=None):
         if name in self._definitions:
             if not override:
                 self._grammar_error(is_term, "{Type} '{name}' defined more than once", name)
@@ -1137,7 +1162,7 @@ class GrammarBuilder:
         if name.startswith('__'):
             self._grammar_error(is_term, 'Names starting with double-underscore are reserved (Error at {name})', name)
 
-        self._definitions[name] = Definition(is_term, exp, params, self._check_options(is_term, options))
+        self._definitions[name] = Definition(is_term, exp, params, self._check_options(is_term, options), location)
 
     def _extend(self, name, is_term, exp, params=(), options=None):
         if name not in self._definitions:
@@ -1259,10 +1284,10 @@ class GrammarBuilder:
 
         for stmt in tree.children:
             if stmt.data in ('term', 'rule'):
-                self._define(*self._unpack_definition(stmt, mangle))
+                self._define(*self._unpack_definition(stmt, mangle), location=_definition_location(stmt, grammar_name))
             elif stmt.data == 'override':
                 r ,= stmt.children
-                self._define(*self._unpack_definition(r, mangle), override=True)
+                self._define(*self._unpack_definition(r, mangle), override=True, location=_definition_location(r, grammar_name))
             elif stmt.data == 'extend':
                 r ,= stmt.children
                 self._extend(*self._unpack_definition(r, mangle))
@@ -1388,7 +1413,8 @@ class GrammarBuilder:
             else:
                 rule_defs.append((name, params, exp, options))
         # resolve_term_references(term_defs)
-        return Grammar(rule_defs, term_defs, self._ignore_names)
+        locations = {name: d.location for name, d in self._definitions.items() if d.location}
+        return Grammar(rule_defs, term_defs, self._ignore_names, locations)
 
 
 def verify_used_files(file_hashes):

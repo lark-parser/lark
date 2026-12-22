@@ -1,9 +1,10 @@
 from __future__ import absolute_import
 
 import os
+from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
-from lark import Lark, Token, Tree, ParseError, UnexpectedInput
+from lark import Lark, Token, Tree, ParseError, UnexpectedInput, logger
 from lark.load_grammar import GrammarError, GRAMMAR_ERRORS, find_grammar_errors, list_grammar_imports
 from lark.load_grammar import FromPackageLoader
 from lark.grammar import Symbol
@@ -341,6 +342,46 @@ class TestGrammar(TestCase):
         b = Symbol("abc")
 
         self.assertNotEqual(a, b)
+
+    def _unused_messages(self, grammar, **options):
+        with self.assertLogs(logger, level='DEBUG') as cm:
+            Lark(grammar, parser='lalr', **options)
+        return [r.getMessage() for r in cm.records if r.getMessage().startswith('Unused')]
+
+    def test_unused_definitions_report_line_numbers(self):
+        # Issue #740
+        messages = self._unused_messages("""start: "a"
+unused: "b"
+UNUSED: "c"
+""")
+        self.assertIn('Unused rule: <unused : B> (line 2)', messages)
+        # B is the anonymous terminal for "b", which has no definition of its own
+        self.assertIn('Unused terminals: UNUSED (line 3), B', messages)
+
+    def test_unused_generated_rules_report_line_numbers(self):
+        messages = self._unused_messages("""start: "a"
+unused: "b"+
+_sep{x}: x ("," x)*
+other: _sep{"c"}
+""")
+        for message in messages:
+            if message.startswith('Unused rule: <__unused_'):
+                self.assertTrue(message.endswith('> (line 2)'), message)
+            elif message.startswith('Unused rule: <_sep{') or message.startswith('Unused rule: <__sep{'):
+                self.assertTrue(message.endswith('> (line 3)'), message)
+        self.assertTrue(any(m.startswith('Unused rule: <__unused_') for m in messages), messages)
+        self.assertTrue(any(m.startswith('Unused rule: <_sep{') for m in messages), messages)
+
+    def test_unused_definitions_report_grammar_file(self):
+        with TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'main.lark')
+            with open(path, 'w', encoding='utf8') as f:
+                f.write('start: "a"\n\nunused: "b"\n')
+            with self.assertLogs(logger, level='DEBUG') as cm:
+                Lark.open(path, parser='lalr')
+        expected = 'Unused rule: <unused : B> (line 3 of %s)' % path
+        self.assertIn(expected, [r.getMessage() for r in cm.records])
+
 
 
 if __name__ == '__main__':

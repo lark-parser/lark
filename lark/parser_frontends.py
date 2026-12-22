@@ -154,7 +154,7 @@ class ParsingFrontend(Serialize):
         if collect_ignored is not None:
             self._verify_can_collect_ignored()
         stream = self._make_lexer_thread(text)
-        if collect_ignored is not None:
+        if collect_ignored is not None and isinstance(stream, LexerThread) and stream.state is not None:
             stream.state.ignored_tokens = collect_ignored
         return self.parser.parse(stream, chosen_start, **kw)
 

@@ -8,6 +8,7 @@ import copy
 import pickle
 import functools
 
+from lark import Lark
 from lark.tree import Tree
 from lark.lexer import Token
 from lark.visitors import Visitor, Visitor_Recursive, Transformer, Interpreter, visit_children_decor, v_args, Discard, Transformer_InPlace, \
@@ -522,6 +523,28 @@ class TestTrees(TestCase):
                 visit_method(self.tree1)
             self.assertIn("visit_children_decor", str(e.exception))
             self.assertIn("Interpreter", str(e.exception))
+
+    def test_token_meta(self):
+        # Issue #1254: Token and Tree positions can be read the same way
+        parser = Lark("""
+            start: pair NAME
+            pair: NAME NAME
+            NAME: /[a-z]+/
+            %ignore /\\s+/
+        """, parser='lalr', propagate_positions=True)
+        tree = parser.parse('ab cd\n  ef')
+        pair, token = tree.children
+
+        attributes = 'line', 'column', 'start_pos', 'end_line', 'end_column', 'end_pos'
+        for node, expected in ((pair, (1, 1, 0, 1, 6, 5)), (token, (2, 3, 8, 2, 5, 10))):
+            self.assertFalse(node.meta.empty)
+            self.assertEqual(tuple(getattr(node.meta, a) for a in attributes), expected)
+
+    def test_token_meta_without_position(self):
+        token = Token('NAME', 'ab')
+        self.assertTrue(token.meta.empty)
+        self.assertFalse(Token('NAME', 'ab', 0, 1, 1).meta.empty)
+
 
 if __name__ == '__main__':
     unittest.main()

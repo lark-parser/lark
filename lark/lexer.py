@@ -159,6 +159,9 @@ class Token(str):
             if the token is a single character with a column value of 4,
             end_column will be 5.
         end_pos: the index where the token ends (basically ``start_pos + len(token)``)
+        meta: The token itself, so that positions can be read as ``node.meta.line``
+            from both ``Token`` and ``Tree``. ``meta.empty`` is True when
+            the token has no position.
     """
     __slots__ = ('type', 'start_pos', 'value', 'line', 'column', 'end_line', 'end_column', 'end_pos')
 
@@ -173,6 +176,16 @@ class Token(str):
     end_column: Optional[int]
     end_pos: Optional[int]
 
+
+    @property
+    def meta(self) -> 'Token':
+        # A token already carries the position attributes of ``Tree.meta``,
+        # so no second object is needed.
+        return self
+
+    @property
+    def empty(self) -> bool:
+        return self.line is None
 
     @overload
     def __new__(

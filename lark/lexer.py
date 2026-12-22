@@ -3,7 +3,7 @@
 from abc import abstractmethod, ABC
 import re
 from typing import (
-    TypeVar, Type, Dict, Iterator, Collection, Callable, Optional, FrozenSet, Any,
+    TypeVar, Type, Dict, List, Iterator, Collection, Callable, Optional, FrozenSet, Any,
     AnyStr, ClassVar, TYPE_CHECKING, overload
 )
 from types import ModuleType
@@ -459,11 +459,13 @@ class LexerState:
     (Lexer objects are only instantiated per grammar, not per text)
     """
 
-    __slots__ = 'text', 'line_ctr', 'last_token'
+    __slots__ = 'text', 'line_ctr', 'last_token', 'token_history'
 
     text: TextSlice
     line_ctr: LineCounter
     last_token: Optional[Token]
+    # All tokens returned so far. Only collected when not None (see the ``debug`` option)
+    token_history: Optional[List[Token]]
 
     def __init__(self, text: TextSlice, line_ctr: Optional[LineCounter] = None, last_token: Optional[Token]=None):
         if isinstance(text, TextSlice):
@@ -476,6 +478,7 @@ class LexerState:
         self.text = text
         self.line_ctr = line_ctr
         self.last_token = last_token
+        self.token_history = None
 
 
     def __eq__(self, other):
@@ -485,7 +488,15 @@ class LexerState:
         return self.text == other.text and self.line_ctr == other.line_ctr and self.last_token == other.last_token
 
     def __copy__(self):
-        return type(self)(self.text, copy(self.line_ctr), self.last_token)
+        state = type(self)(self.text, copy(self.line_ctr), self.last_token)
+        state.token_history = copy(self.token_history)
+        return state
+
+    def previous_tokens(self) -> Optional[List[Token]]:
+        "The tokens to report in an error: all of them if collected, otherwise the last one"
+        if self.token_history:
+            return list(self.token_history)
+        return None if self.last_token is None else [self.last_token]
 
 
 class LexerThread:
@@ -683,7 +694,7 @@ class BasicLexer(AbstractBasicLexer):
                 if not allowed:
                     allowed = {"<END-OF-FILE>"}
                 raise UnexpectedCharacters(lex_state.text.text, line_ctr.char_pos, line_ctr.line, line_ctr.column,
-                                           allowed=allowed, token_history=lex_state.last_token and [lex_state.last_token],
+                                           allowed=allowed, token_history=lex_state.previous_tokens(),
                                            state=parser_state, terminals_by_name=self.terminals_by_name)
 
             value, type_ = res
@@ -703,6 +714,8 @@ class BasicLexer(AbstractBasicLexer):
                     if not isinstance(t, Token):
                         raise LexError("Callbacks must return a token (returned %r)" % t)
                     lex_state.last_token = t
+                    if lex_state.token_history is not None:
+                        lex_state.token_history.append(t)
                     return t
 
         # EOF
@@ -759,9 +772,9 @@ class ContextualLexer(Lexer):
             # In the contextual lexer, UnexpectedCharacters can mean that the terminal is defined, but not in the current context.
             # This tests the input against the global context, to provide a nicer error.
             try:
-                last_token = lexer_state.last_token  # Save last_token. Calling root_lexer.next_token will change this to the wrong token
+                previous_tokens = lexer_state.previous_tokens()  # Save. Calling root_lexer.next_token will add the wrong token
                 token = self.root_lexer.next_token(lexer_state, parser_state)
-                raise UnexpectedToken(token, e.allowed, state=parser_state, token_history=[last_token], terminals_by_name=self.root_lexer.terminals_by_name)
+                raise UnexpectedToken(token, e.allowed, state=parser_state, token_history=previous_tokens, terminals_by_name=self.root_lexer.terminals_by_name)
             except UnexpectedCharacters:
                 raise e  # Raise the original UnexpectedCharacters. The root lexer raises it with the wrong expected set.
 

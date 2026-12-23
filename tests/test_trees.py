@@ -8,10 +8,11 @@ import copy
 import pickle
 import functools
 
+from lark.lark import Lark
 from lark.tree import Tree
 from lark.lexer import Token
 from lark.visitors import Visitor, Visitor_Recursive, Transformer, Interpreter, visit_children_decor, v_args, Discard, Transformer_InPlace, \
-    Transformer_InPlaceRecursive, Transformer_NonRecursive, merge_transformers
+    Transformer_InPlaceRecursive, Transformer_NonRecursive, merge_transformers, CollapseAmbiguities
 
 
 class TestTrees(TestCase):
@@ -49,6 +50,20 @@ class TestTrees(TestCase):
 
     def test_repr_runnable(self):
         assert self.tree1 == eval(repr(self.tree1))
+
+    def test_collapse_ambiguities_returns_lists(self):
+        grammar = """
+            !start: x y
+            !x: "a" "b" | "ab" | "abc"
+            !y: "c" "d" | "cd" | "d"
+        """
+        ambiguous = Lark(grammar, ambiguity='explicit').parse('abcd')
+        trees = CollapseAmbiguities().transform(ambiguous)
+
+        self.assertIn(Lark(grammar).parse('abcd'), trees)
+        for tree in trees:
+            for subtree in tree.iter_subtrees():
+                self.assertIsInstance(subtree.children, list)
 
     def test_iter_subtrees(self):
         expected = [Tree('b', 'x'), Tree('c', 'y'), Tree('d', 'z'),

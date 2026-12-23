@@ -89,6 +89,24 @@ class TestCache(TestCase):
         parser = Lark(self.g, parser='lalr', cache=fn)
         assert parser.parse('a') == Tree('start', [])
 
+    def test_edit_terminals_with_existing_cache(self):
+        fn = "parser.cache"
+        Lark(self.g, parser='lalr', cache=fn)
+        cached = self.mock_fs.files[fn].getvalue()
+
+        def to_x(term):
+            term.pattern.value = 'x'
+
+        parser = Lark(self.g, parser='lalr', cache=fn, edit_terminals=to_x)
+        self.assertEqual(parser.parse('x'), Tree('start', []))
+        self.assertEqual(self.mock_fs.files[fn].getvalue(), cached)
+
+    def test_edit_terminals_with_empty_cache(self):
+        parser = Lark(self.g, parser='lalr', cache=True,
+                      edit_terminals=lambda term: setattr(term.pattern, 'value', 'y'))
+        self.assertEqual(parser.parse('y'), Tree('start', []))
+        self.assertFalse(self.mock_fs.files)
+
     def test_automatic_naming(self):
         assert len(self.mock_fs.files) == 0
         Lark(self.g, parser='lalr', cache=True)

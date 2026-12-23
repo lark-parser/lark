@@ -7,6 +7,12 @@ from .lalr_analysis import Shift, ParseTableBase, StateT
 from lark.exceptions import UnexpectedToken
 
 ###{standalone
+import re
+
+def _is_terminal_name(name: str) -> bool:
+    # Rule names end in a lowercase ASCII letter or, for templates, in "}".
+    # Only the end counts: imported names have a lowercase module prefix.
+    return not re.search(r'[a-z}][_0-9]*$', name)
 
 class ParseConf(Generic[StateT]):
     __slots__ = 'parse_table', 'callbacks', 'start', 'start_state', 'end_state', 'states'
@@ -76,7 +82,7 @@ class ParserState(Generic[StateT]):
             try:
                 action, arg = states[state][token.type]
             except KeyError:
-                expected = {s for s in states[state].keys() if s.isupper()}
+                expected = {s for s in states[state].keys() if _is_terminal_name(s)}
                 raise UnexpectedToken(token, expected, state=self, interactive_parser=None)
 
             assert arg != end_state

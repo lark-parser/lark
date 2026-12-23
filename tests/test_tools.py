@@ -6,6 +6,7 @@ from lark import Lark
 from lark.tree import Tree
 from lark.tools import standalone
 
+from copy import copy
 from io import StringIO
 
 
@@ -50,6 +51,12 @@ class TestStandalone(TestCase):
         _Lark = context['Lark_StandAlone']
         l = _Lark()
         x = l.parse('12 elephants')
+
+    def test_copy_parse_error(self):
+        context = self._create_standalone('start: "a"')
+        with self.assertRaises(context['UnexpectedCharacters']) as cm:
+            context['Lark_StandAlone']().parse('b')
+        self.assertEqual(str(copy(cm.exception)), str(cm.exception))
 
     def test_interactive(self):
         grammar = """

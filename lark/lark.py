@@ -150,6 +150,7 @@ class LarkOptions(Serialize):
             Should Earley use ordered-sets to achieve stable output (~10% slower than regular sets. Default: True)
     edit_terminals
             A callback for editing the terminals before parse.
+            When supplied, Lark skips reading and writing the grammar analysis cache.
     import_paths
             A List of either paths or loader functions to specify from where grammars are imported
     source_path
@@ -341,7 +342,11 @@ class Lark(Serialize, Generic[_Return_T]):
             if self.options.cache:
                 if self.options.parser != 'lalr':
                     raise ConfigurationError("cache only works with parser='lalr' for now")
+                if self.options.cache is not True and not isinstance(self.options.cache, str):
+                    raise ConfigurationError("cache argument must be bool or str")
 
+            # Terminal edits are baked into the parser and can depend on arbitrary callback state.
+            if self.options.cache and self.options.edit_terminals is None:
                 unhashable = ('transformer', 'postlex', 'lexer_callbacks', 'edit_terminals', '_plugins')
                 options_str = ''.join(k+str(v) for k, v in options.items() if k not in unhashable)
                 from . import __version__
@@ -351,9 +356,6 @@ class Lark(Serialize, Generic[_Return_T]):
                 if isinstance(self.options.cache, str):
                     cache_fn = self.options.cache
                 else:
-                    if self.options.cache is not True:
-                        raise ConfigurationError("cache argument must be bool or str")
-
                     try:
                         username = getpass.getuser()
                     except Exception:

@@ -2718,6 +2718,24 @@ def _make_parser_test(LEXER, PARSER):
             self.assertIs(ip_copy.parser_state.lexer, ip_copy.lexer_thread)
             self.assertIsNot(ip_copy.parser_state.lexer, ip.lexer_thread)
 
+        @unittest.skipIf(PARSER != 'lalr', "interactive_parser is only implemented for LALR at the moment")
+        def test_accepts_imported_terminals(self):
+            g = _Lark(r'''
+                start: A__1 | _pair{B_} | number | "a\u65e5"
+                _pair{t}: t t
+                A__1: "a"
+                B_: "b"
+                %import python.number
+            ''')
+            number_types = ('BIN', 'DEC', 'FLOAT', 'HEX', 'IMAG', 'OCT')
+            expected = {'A__1', 'B_', 'A\u65e5'} | {'python__%s_NUMBER' % t for t in number_types}
+
+            self.assertEqual(g.parse_interactive('').accepts(), expected)
+            with self.assertRaises(UnexpectedToken) as cm:
+                g.parse('')
+            self.assertEqual(cm.exception.expected, expected)
+            self.assertEqual(cm.exception.accepts, expected)
+
         @unittest.skipIf(PARSER != 'lalr', "interactive_parser error handling only works with LALR for now")
         def test_error_with_interactive_parser(self):
             def ignore_errors(e):

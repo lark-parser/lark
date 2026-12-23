@@ -297,7 +297,7 @@ def combine_alternatives(lists):
     if not lists:
         return [[]]
     assert all(l for l in lists), lists
-    return list(product(*lists))
+    return [list(alternative) for alternative in product(*lists)]
 
 try:
     import atomicwrites

@@ -4,6 +4,7 @@ from __future__ import absolute_import
 import re
 import unittest
 import os
+import pickle
 import sys
 from copy import copy, deepcopy
 
@@ -26,7 +27,7 @@ import lark
 from lark import logger
 from lark.lark import Lark
 from lark.utils import TextSlice
-from lark.exceptions import GrammarError, ParseError, UnexpectedToken, UnexpectedInput, UnexpectedCharacters, ConfigurationError
+from lark.exceptions import GrammarError, ParseError, UnexpectedToken, UnexpectedInput, UnexpectedCharacters, ConfigurationError, UnexpectedEOF, VisitError
 from lark.tree import Tree
 from lark.visitors import Transformer, Transformer_InPlace, v_args, Transformer_InPlaceRecursive
 from lark.lexer import Lexer, BasicLexer
@@ -47,6 +48,40 @@ class SerializeTestT(Transformer[Token, int]):
 
 
 class TestParsers(unittest.TestCase):
+    def test_parse_errors_pickle_and_copy(self):
+        cases = [
+            ('lalr', 'contextual', 'x', UnexpectedCharacters),
+            ('lalr', 'contextual', 'aa', UnexpectedToken),
+            ('lalr', 'contextual', 'a', UnexpectedToken),
+            ('earley', 'basic', 'x', UnexpectedCharacters),
+            ('earley', 'basic', 'aa', UnexpectedToken),
+            ('earley', 'basic', 'a', UnexpectedEOF),
+        ]
+        for parser, lexer, text, error_class in cases:
+            with self.assertRaises(error_class) as cm:
+                Lark('start: "a" "b"', parser=parser, lexer=lexer).parse(text)
+            error = cm.exception
+            for other in (pickle.loads(pickle.dumps(error)), copy(error)):
+                self.assertIs(type(other), type(error))
+                self.assertEqual(str(other), str(error))
+                for name in ('line', 'column', 'accepts', 'expected', 'allowed'):
+                    self.assertEqual(getattr(other, name, None), getattr(error, name, None))
+                if parser == 'earley':
+                    self.assertEqual(other.state, error.state)
+
+    def test_visit_error_pickle_and_copy(self):
+        class Fail(Transformer):
+            def start(self, children):
+                raise ValueError("failed")
+
+        with self.assertRaises(VisitError) as cm:
+            Fail().transform(Tree('start', []))
+        error = cm.exception
+        for other in (pickle.loads(pickle.dumps(error)), copy(error)):
+            self.assertEqual(str(other), str(error))
+            self.assertEqual((other.rule, other.obj), (error.rule, error.obj))
+            self.assertEqual(repr(other.orig_exc), repr(error.orig_exc))
+
     def test_big_list(self):
         Lark(r"""
             start: {}

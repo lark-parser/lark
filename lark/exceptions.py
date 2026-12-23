@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from .tree import Tree
 
 ###{standalone
+import copyreg
 
 class LarkError(Exception):
     pass
@@ -51,6 +52,16 @@ class UnexpectedInput(LarkError):
     state: Any
     _terminals_by_name = None
     interactive_parser: 'InteractiveParser'
+
+    def __reduce__(self):
+        # Rebuild without __init__, whose arguments are not stored in self.args
+        attributes = self.__dict__.copy()
+        # The LALR parser state and interactive parser can't be pickled
+        if hasattr(attributes.get('state'), 'parse_conf'):
+            attributes['state'] = None
+        if 'interactive_parser' in attributes:
+            attributes['interactive_parser'] = None
+        return copyreg.__newobj__, (type(self), *self.args), attributes
 
     def get_context(self, text: str, span: int=40) -> str:
         """Returns a pretty string pinpointing the error in the text,
@@ -244,6 +255,9 @@ class UnexpectedToken(ParseError, UnexpectedInput):
         self._terminals_by_name = terminals_by_name
         self.token_history = token_history
 
+    def __reduce__(self):
+        self.accepts    # compute it while interactive_parser is available
+        return super().__reduce__()
 
     @property
     def accepts(self) -> Set[str]:
@@ -284,6 +298,9 @@ class VisitError(LarkError):
         self.rule = rule
         self.obj = obj
         self.orig_exc = orig_exc
+
+    def __reduce__(self):
+        return copyreg.__newobj__, (type(self), *self.args), self.__dict__
 
 
 class MissingVariableError(LarkError):

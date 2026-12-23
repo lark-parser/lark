@@ -7,6 +7,7 @@ from lark.tree import Tree
 from lark.tools import standalone
 
 from io import StringIO
+from unittest.mock import patch
 
 
 class TestStandalone(TestCase):
@@ -50,6 +51,23 @@ class TestStandalone(TestCase):
         _Lark = context['Lark_StandAlone']
         l = _Lark()
         x = l.parse('12 elephants')
+
+    def test_non_ascii_grammar(self):
+        context = self._create_standalone('start: "caf\u00e9" "\u2192"')
+        tree = context['Lark_StandAlone']().parse('caf\u00e9\u2192')
+        self.assertEqual(tree, Tree('start', []))
+
+        code = StringIO()
+        standalone.gen_standalone(Lark('start: "\u2192"', parser='lalr'), out=code)
+        self.assertTrue(code.getvalue().isascii())
+
+    def test_locale_encoding(self):
+        def ascii_open(*args, **kwargs):
+            kwargs.setdefault('encoding', 'ascii')
+            return open(*args, **kwargs)
+
+        with patch.object(standalone, 'open', ascii_open, create=True):
+            self._create_standalone('start: "a"')
 
     def test_interactive(self):
         grammar = """

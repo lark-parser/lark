@@ -141,7 +141,7 @@ def gen_standalone(lark_inst, output=None, out=sys.stdout, compress=False):
     output()
 
     for i, pyfile in enumerate(EXTRACT_STANDALONE_FILES):
-        with open(os.path.join(_larkdir, pyfile)) as f:
+        with open(os.path.join(_larkdir, pyfile), encoding='utf-8') as f:
             code = extract_sections(f)['standalone']
             if i:   # if not this file
                 code = strip_docstrings(partial(next, iter(code.splitlines(True))))
@@ -160,10 +160,10 @@ def gen_standalone(lark_inst, output=None, out=sys.stdout, compress=False):
         output_decompress('MEMO')
     else:
         output('DATA = (')
-        output(data)
+        output(ascii(data))
         output(')')
         output('MEMO = (')
-        output(m)
+        output(ascii(m))
         output(')')
 
 

@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-from __future__ import absolute_import
 
 import re
 import unittest
@@ -23,7 +22,6 @@ except ImportError:
 
 
 import lark
-from lark import logger
 from lark.lark import Lark
 from lark.utils import TextSlice
 from lark.exceptions import GrammarError, ParseError, UnexpectedToken, UnexpectedInput, UnexpectedCharacters, ConfigurationError

@@ -256,10 +256,16 @@ class LALR_Analyzer(GrammarAnalyzer):
         read_sets = digraph(self.nonterminal_transitions, self.reads, self.directly_reads)
         follow_sets = digraph(self.nonterminal_transitions, self.includes, read_sets)
 
+        # Many transitions look back to the same (state, rule), with overlapping follow sets.
+        # Merge the sets first, so that each lookahead is only added once.
+        lookaheads = defaultdict(set)
         for nt, lookbacks in self.lookback.items():
-            for state, rule in lookbacks:
-                for s in follow_sets[nt]:
-                    state.lookaheads[s].add(rule)
+            for state_rule in lookbacks:
+                lookaheads[state_rule] |= follow_sets[nt]
+
+        for (state, rule), symbols in lookaheads.items():
+            for s in symbols:
+                state.lookaheads[s].add(rule)
 
     def compute_lalr1_states(self) -> None:
         m: Dict[LR0ItemSet, Dict[str, Tuple]] = {}

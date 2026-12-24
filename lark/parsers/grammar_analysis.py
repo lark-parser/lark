@@ -76,7 +76,7 @@ def update_set(set1, set2):
     return set1 != copy
 
 def calculate_sets(rules):
-    """Calculate FOLLOW sets.
+    """Calculate FIRST and NULLABLE sets.
 
     Adapted from: http://lara.epfl.ch/w/cc09:algorithm_for_first_and_follow_sets"""
     symbols = {sym for rule in rules for sym in rule.expansion} | {rule.origin for rule in rules}
@@ -87,21 +87,13 @@ def calculate_sets(rules):
     # for i = 1 to k
     #   if i=1 or {Y(1),...,Y(i-1)} subset of NULLABLE then
     #     FIRST(X) = FIRST(X) union FIRST(Y(i))
-    #   for j = i+1 to k
-    #     if i=k or {Y(i+1),...Y(k)} subset of NULLABLE then
-    #       FOLLOW(Y(i)) = FOLLOW(Y(i)) union FOLLOW(X)
-    #     if i+1=j or {Y(i+1),...,Y(j-1)} subset of NULLABLE then
-    #       FOLLOW(Y(i)) = FOLLOW(Y(i)) union FIRST(Y(j))
-    # until none of NULLABLE,FIRST,FOLLOW changed in last iteration
+    # until none of NULLABLE,FIRST changed in last iteration
 
     NULLABLE = set()
     FIRST = {}
-    FOLLOW = {}
     for sym in symbols:
         FIRST[sym]={sym} if sym.is_term else set()
-        FOLLOW[sym]=set()
 
-    # Calculate NULLABLE and FIRST
     changed = True
     while changed:
         changed = False
@@ -118,23 +110,7 @@ def calculate_sets(rules):
                 else:
                     break
 
-    # Calculate FOLLOW
-    changed = True
-    while changed:
-        changed = False
-
-        for rule in rules:
-            for i, sym in enumerate(rule.expansion):
-                if i==len(rule.expansion)-1 or set(rule.expansion[i+1:]) <= NULLABLE:
-                    if update_set(FOLLOW[sym], FOLLOW[rule.origin]):
-                        changed = True
-
-                for j in range(i+1, len(rule.expansion)):
-                    if set(rule.expansion[i+1:j]) <= NULLABLE:
-                        if update_set(FOLLOW[sym], FIRST[rule.expansion[j]]):
-                            changed = True
-
-    return FIRST, FOLLOW, NULLABLE
+    return FIRST, NULLABLE
 
 
 class GrammarAnalyzer:
@@ -157,12 +133,6 @@ class GrammarAnalyzer:
                 if not (sym.is_term or sym in self.rules_by_origin):
                     raise GrammarError("Using an undefined rule: %s" % sym)
 
-        self.start_states = {start: self.expand_rule(root_rule.origin)
-                             for start, root_rule in root_rules.items()}
-
-        self.end_states = {start: fzset({RulePtr(root_rule, len(root_rule.expansion))})
-                           for start, root_rule in root_rules.items()}
-
         lr0_root_rules = {start: Rule(NonTerminal('$root_' + start), [NonTerminal(start)])
                 for start in parser_conf.start}
 
@@ -175,7 +145,7 @@ class GrammarAnalyzer:
         self.lr0_start_states = {start: LR0ItemSet([RulePtr(root_rule, 0)], self.expand_rule(root_rule.origin, self.lr0_rules_by_origin))
                 for start, root_rule in lr0_root_rules.items()}
 
-        self.FIRST, self.FOLLOW, self.NULLABLE = calculate_sets(rules)
+        self.FIRST, self.NULLABLE = calculate_sets(rules)
 
     def expand_rule(self, source_rule: NonTerminal, rules_by_origin=None) -> OrderedSet[RulePtr]:
         "Returns all init_ptrs accessible by rule (recursive)"

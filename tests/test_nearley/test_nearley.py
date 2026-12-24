@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
-from __future__ import absolute_import
 
 import unittest
 import logging
 import os
-import codecs
 
 from lark import logger
 from lark.tools.nearley import create_code_for_nearley_grammar, main as nearley_tool_main

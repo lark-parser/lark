@@ -1,4 +1,3 @@
-import inspect
 import textwrap
 from unittest import TestCase, main
 

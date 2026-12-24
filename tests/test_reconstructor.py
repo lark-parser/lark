@@ -1,7 +1,6 @@
 # coding=utf-8
 
 import json
-import sys
 import unittest
 from itertools import product
 from unittest import TestCase

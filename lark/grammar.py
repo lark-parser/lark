@@ -29,8 +29,6 @@ class Symbol(Serialize):
     def __repr__(self):
         return '%s(%r)' % (type(self).__name__, self.name)
 
-    fullrepr = property(__repr__)
-
     def renamed(self, f):
         return type(self)(f(self.name))
 
@@ -43,10 +41,6 @@ class Terminal(Symbol):
     def __init__(self, name: str, filter_out: bool = False) -> None:
         self.name = name
         self.filter_out = filter_out
-
-    @property
-    def fullrepr(self):
-        return '%s(%r, %r)' % (type(self).__name__, self.name, self.filter_out)
 
     def renamed(self, f):
         return type(self)(f(self.name), self.filter_out)

@@ -7,6 +7,7 @@ from lark import Lark, Token, Tree, ParseError, UnexpectedInput
 from lark.load_grammar import GrammarError, GRAMMAR_ERRORS, find_grammar_errors, list_grammar_imports
 from lark.load_grammar import FromPackageLoader
 from lark.grammar import Symbol
+from lark.parsers.lalr_analysis import digraph
 
 class TestGrammar(TestCase):
     def setUp(self):
@@ -341,6 +342,34 @@ class TestGrammar(TestCase):
         b = Symbol("abc")
 
         self.assertNotEqual(a, b)
+
+
+    def test_lalr_lookaheads_of_unfinished_rules(self):
+        # After "c", there are two different x rules in progress: the one that "c" itself began,
+        # which is followed by "b", and the one after it, which is followed by the end of input.
+        # Mixing them up causes a false reduce/reduce collision between `x: "a"` and `y: "a"`.
+        grammar = """
+        start: x "b" | "c" x
+        x: "c" y | "a"
+        y: "a"
+        """
+        lalr = Lark(grammar, parser='lalr')
+        earley = Lark(grammar, parser='earley')
+
+        for text in ('ab', 'cab', 'ca', 'cca'):
+            self.assertEqual(lalr.parse(text), earley.parse(text))
+
+        for text in ('a', 'cb', 'ccab'):
+            self.assertRaises(UnexpectedInput, lalr.parse, text)
+
+
+    def test_digraph_does_not_change_its_input(self):
+        # 1 and 2 form a cycle, so they get the same result
+        g = {1: {'a'}, 2: {'b'}}
+        f = digraph([1, 2], {1: [2], 2: [1]}, g)
+
+        self.assertEqual(f, {1: {'a', 'b'}, 2: {'a', 'b'}})
+        self.assertEqual(g, {1: {'a'}, 2: {'b'}})
 
 
 if __name__ == '__main__':

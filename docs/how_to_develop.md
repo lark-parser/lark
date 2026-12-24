@@ -42,13 +42,16 @@ python -m tests TestLalrBasic.test_keep_all_tokens
 ### tox
 
 To run all Unit Tests with tox,
-install tox and Python 2.7 up to the latest python interpreter supported (consult the file tox.ini).
+install tox and the Python versions that you want to test (consult the file tox.ini).
+Versions that aren't installed are skipped.
 Then,
-run the command `tox` on the root of this project (where the main setup.py file is on).
+run the command `tox` on the root of this project (where the tox.ini file is).
 
 And, for example,
-if you would like to only run the Unit Tests for Python version 2.7,
-you can run the command `tox -e py27`
+if you would like to only run the Unit Tests for Python version 3.13,
+you can run the command `tox -e py313`
+
+To run only the type checks or the linters, use `tox -e type` or `tox -e lint`.
 
 ### pytest
 
@@ -56,14 +59,6 @@ You can also run the tests using pytest:
 
 ```bash
 pytest tests
-```
-
-### Using setup.py
-
-Another way to run the tests is using setup.py:
-
-```bash
-python setup.py test
 ```
 
 ## Building the Documentation

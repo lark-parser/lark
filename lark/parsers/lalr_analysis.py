@@ -124,7 +124,7 @@ def traverse(x, S, N, X, R, G, F):
     S.append(x)
     d = len(S)
     N[x] = d
-    F[x] = G[x]
+    F[x] = set(G[x])
     for y in R[x]:
         if N[y] == 0:
             traverse(y, S, N, X, R, G, F)
@@ -231,27 +231,24 @@ class LALR_Analyzer(GrammarAnalyzer):
             state, nonterminal = nt
             includes = []
             lookback = self.lookback[nt]
-            for rp in state.closure:
-                if rp.rule.origin != nonterminal:
-                    continue
-                # traverse the states for rp(.rule)
+            # Only consider rules that start at this state. The closure may also contain rules
+            # of the same nonterminal that started at an earlier state (rp.index > 0), but those
+            # are followed by whatever follows the nonterminal there, not here.
+            for rule in self.lr0_rules_by_origin[nonterminal]:
+                # traverse the states for the rule
                 state2 = state
-                for i in range(rp.index, len(rp.rule.expansion)):
-                    s = rp.rule.expansion[i]
+                for i, s in enumerate(rule.expansion):
                     nt2 = (state2, s)
                     state2 = state2.transitions[s]
                     if nt2 not in self.reads:
                         continue
-                    for j in range(i + 1, len(rp.rule.expansion)):
-                        if rp.rule.expansion[j] not in self.NULLABLE:
+                    for j in range(i + 1, len(rule.expansion)):
+                        if rule.expansion[j] not in self.NULLABLE:
                             break
                     else:
                         includes.append(nt2)
-                # state2 is at the final state for rp.rule
-                if rp.index == 0:
-                    for rp2 in state2.closure:
-                        if (rp2.rule == rp.rule) and rp2.is_satisfied:
-                            lookback.add((state2, rp2.rule))
+                # state2 is at the final state for the rule
+                lookback.add((state2, rule))
             for nt2 in includes:
                 self.includes[nt2].add(nt)
 
@@ -259,10 +256,16 @@ class LALR_Analyzer(GrammarAnalyzer):
         read_sets = digraph(self.nonterminal_transitions, self.reads, self.directly_reads)
         follow_sets = digraph(self.nonterminal_transitions, self.includes, read_sets)
 
+        # Many transitions look back to the same (state, rule), with overlapping follow sets.
+        # Merge the sets first, so that each lookahead is only added once.
+        lookaheads = defaultdict(set)
         for nt, lookbacks in self.lookback.items():
-            for state, rule in lookbacks:
-                for s in follow_sets[nt]:
-                    state.lookaheads[s].add(rule)
+            for state_rule in lookbacks:
+                lookaheads[state_rule] |= follow_sets[nt]
+
+        for (state, rule), symbols in lookaheads.items():
+            for s in symbols:
+                state.lookaheads[s].add(rule)
 
     def compute_lalr1_states(self) -> None:
         m: Dict[LR0ItemSet, Dict[str, Tuple]] = {}

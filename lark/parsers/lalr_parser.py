@@ -109,7 +109,7 @@ class _Parser:
             except NameError:
                 pass
             raise e
-        except Exception as e:
+        except Exception:
             if self.debug:
                 print("")
                 print("STATE STACK DUMP")

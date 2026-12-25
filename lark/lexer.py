@@ -450,8 +450,10 @@ def _regexp_has_newline(r: str):
         - anything but ([^...])
         - any-char (.) when the flag (?s) exists
         - spaces (\s)
+        - anything but a word character or a digit (\W, \D)
     """
-    return '\n' in r or '\\n' in r or '\\s' in r or '[^' in r or ('(?s' in r and '.' in r)
+    return ('\n' in r or '\\n' in r or '\\s' in r or '\\W' in r or '\\D' in r
+            or '[^' in r or ('(?s' in r and '.' in r))
 
 
 class LexerState:

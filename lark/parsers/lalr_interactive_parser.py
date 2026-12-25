@@ -147,6 +147,10 @@ class ImmutableInteractiveParser(InteractiveParser):
         cursor.exhaust_lexer()
         return cursor.as_immutable()
 
+    def resume_parse(self):
+        """Resume automated parsing on a copy, leaving this parser unchanged."""
+        return self.as_mutable().resume_parse()
+
     def as_mutable(self):
         """Convert to an ``InteractiveParser``."""
         p = copy(self)

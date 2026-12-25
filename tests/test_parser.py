@@ -47,6 +47,44 @@ class SerializeTestT(Transformer[Token, int]):
 
 
 class TestParsers(unittest.TestCase):
+    def test_resume_immutable_interactive_parser(self):
+        grammar = """
+            start: A B
+            A: "a"
+            B: "b"
+        """
+        for lexer in ("basic", "contextual"):
+            with self.subTest(lexer=lexer):
+                parser = Lark(grammar, parser="lalr", lexer=lexer)
+                cursor = parser.parse_interactive("b").as_immutable()
+                branch = cursor.feed_token(Token("A", "a"))
+                expected = parser.parse("ab")
+
+                self.assertEqual(branch.resume_parse(), expected)
+                self.assertEqual(branch.accepts(), {"B"})
+                self.assertEqual(branch.resume_parse(), expected)
+                self.assertEqual(cursor.accepts(), {"A"})
+
+    def test_failed_resume_immutable_interactive_parser(self):
+        grammar = """
+            start: A B
+            A: "a"
+            B: "b"
+        """
+        for lexer in ("basic", "contextual"):
+            with self.subTest(lexer=lexer):
+                parser = Lark(grammar, parser="lalr", lexer=lexer)
+                cursor = parser.parse_interactive("a").as_immutable()
+
+                with self.assertRaises(UnexpectedToken) as failure:
+                    cursor.resume_parse()
+
+                self.assertEqual(cursor.accepts(), {"A"})
+                recovery = failure.exception.interactive_parser
+                self.assertEqual(recovery.accepts(), {"B"})
+                recovery.feed_token(Token("B", "b"))
+                self.assertEqual(recovery.feed_eof(), parser.parse("ab"))
+
     def test_big_list(self):
         Lark(r"""
             start: {}

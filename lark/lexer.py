@@ -353,17 +353,6 @@ class UnlessCallback:
         return t
 
 
-class CallChain:
-    def __init__(self, callback1, callback2, cond):
-        self.callback1 = callback1
-        self.callback2 = callback2
-        self.cond = cond
-
-    def __call__(self, t):
-        t2 = self.callback1(t)
-        return self.callback2(t) if self.cond(t2) else t2
-
-
 def _get_match(re_, regexp, s, flags):
     m = re_.match(regexp, s, flags)
     if m:
@@ -592,6 +581,7 @@ class BasicLexer(AbstractBasicLexer):
     newline_types: FrozenSet[str]
     user_callbacks: Dict[str, _Callback]
     callback: Dict[str, _Callback]
+    _unless: Dict[str, UnlessCallback]
     re: ModuleType
 
     def __init__(self, conf: 'LexerConf', comparator=None) -> None:
@@ -636,23 +626,12 @@ class BasicLexer(AbstractBasicLexer):
 
         self._scanner: Optional[Scanner] = None
         self._search_scanner: Optional[Scanner] = None
+        self._unless = {}
+        self.callback = dict(self.user_callbacks)
 
     def _build_scanner(self) -> Scanner:
-        terminals, self.callback = _create_unless(self.terminals, self.g_regex_flags, self.re, self.use_bytes)
-        assert all(self.callback.values())
-
-        for type_, f in self.user_callbacks.items():
-            if type_ in self.callback:
-                # Already a callback there, probably UnlessCallback.
-                # Bind ``type_`` per iteration; otherwise every CallChain's
-                # condition closes over the loop variable and checks the last
-                # terminal's name, silently skipping the other callbacks.
-                self.callback[type_] = CallChain(
-                    self.callback[type_], f, lambda t, type_=type_: t.type == type_
-                )
-            else:
-                self.callback[type_] = f
-
+        terminals, self._unless = _create_unless(self.terminals, self.g_regex_flags, self.re, self.use_bytes)
+        assert all(self._unless.values())
         return Scanner(terminals, self.g_regex_flags, self.re, self.use_bytes)
 
     @property
@@ -687,6 +666,13 @@ class BasicLexer(AbstractBasicLexer):
                                            state=parser_state, terminals_by_name=self.terminals_by_name)
 
             value, type_ = res
+
+            # Resolve the terminal first, so that %ignore and the callbacks see its final name
+            unless = self._unless.get(type_)
+            if unless is not None:
+                res_type = unless.scanner.fullmatch(value)
+                if res_type is not None:
+                    type_ = res_type
 
             ignored = type_ in self.ignore_types
             t = None

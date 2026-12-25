@@ -607,6 +607,82 @@ def _make_full_earley_test(LEXER):
             self.assertEqual(ambig_tree.data, '_ambig')
             self.assertEqual(set(ambig_tree.children), expected)
 
+        def test_ambiguous_non_inlined_rule_keep_all_tokens(self):
+            grammar = """
+            start: "k" expr
+            expr: a b | c d
+            a: "x"
+            b: "y"
+            c: "x"
+            d: "y"
+            """
+            l = Lark(grammar, parser='earley', ambiguity='explicit', lexer=LEXER, keep_all_tokens=True)
+            res = l.parse("kxy")
+            self.assertEqual(res.data, 'start')
+            self.assertEqual(len(res.children), 2)
+            self.assertEqual(res.children[0], 'k')
+            ambig = res.children[1]
+            self.assertEqual(ambig.data, '_ambig')
+            self.assertEqual(
+                set(ambig.children),
+                {
+                    Tree('expr', [Tree('a', ['x']), Tree('b', ['y'])]),
+                    Tree('expr', [Tree('c', ['x']), Tree('d', ['y'])]),
+                },
+            )
+
+            # Pinned `!` rule sets keep_all_tokens=True per-rule
+            pinned_grammar = """
+            !start: "k" expr
+            expr: a b | c d
+            a: "x"
+            b: "y"
+            c: "x"
+            d: "y"
+            """
+            l_pinned = Lark(pinned_grammar, parser='earley', ambiguity='explicit', lexer=LEXER)
+            res_pinned = l_pinned.parse("kxy")
+            self.assertEqual(res_pinned.data, 'start')
+            self.assertEqual(len(res_pinned.children), 2)
+            self.assertEqual(res_pinned.children[0], 'k')
+            self.assertEqual(res_pinned.children[1].data, '_ambig')
+
+            # Repeated non-inlined ambiguous rules stay localized instead of multiplying out
+            repeat_grammar = """
+            start: expr+
+            expr: a | b
+            a: "x"
+            b: "x"
+            """
+            l_rep = Lark(repeat_grammar, parser='earley', ambiguity='explicit', lexer=LEXER, keep_all_tokens=True)
+            res_rep = l_rep.parse("xxx")
+            self.assertEqual(res_rep.data, 'start')
+            self.assertEqual(len(res_rep.children), 3)
+            for child in res_rep.children:
+                self.assertEqual(child.data, '_ambig')
+                self.assertEqual(
+                    set(child.children),
+                    {Tree('expr', [Tree('a', ['x'])]), Tree('expr', [Tree('b', ['x'])])},
+                )
+
+            # Inlined `_` rules still hoist ambiguity with keep_all_tokens=True
+            inlined_grammar = """
+            start: "k" _inner
+            _inner: a | b
+            a: "x"
+            b: "x"
+            """
+            l_inlined = Lark(inlined_grammar, parser='earley', ambiguity='explicit', lexer=LEXER, keep_all_tokens=True)
+            res_inlined = l_inlined.parse("kx")
+            self.assertEqual(res_inlined.data, '_ambig')
+            self.assertEqual(
+                set(res_inlined.children),
+                {
+                    Tree('start', ['k', Tree('a', ['x'])]),
+                    Tree('start', ['k', Tree('b', ['x'])]),
+                },
+            )
+
         def test_ambiguous_intermediate_node(self):
             grammar = """
             start: ab bc d?

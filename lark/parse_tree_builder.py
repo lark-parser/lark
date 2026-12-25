@@ -222,7 +222,7 @@ class AmbiguousExpander:
 
 def maybe_create_ambiguous_expander(tree_class, expansion, keep_all_tokens):
     to_expand = [i for i, sym in enumerate(expansion)
-                 if keep_all_tokens or ((not (sym.is_term and sym.filter_out)) and _should_expand(sym))]
+                 if (keep_all_tokens or not (sym.is_term and sym.filter_out)) and _should_expand(sym)]
     if to_expand:
         return partial(AmbiguousExpander, to_expand, tree_class)
 

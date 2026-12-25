@@ -494,6 +494,20 @@ class TestTrees(TestCase):
         with self.assertRaises(AttributeError):
             merge_transformers(T1(), module=T3())
 
+    def test_merge_transformers_does_not_evaluate_private_properties(self):
+        class Imported(Transformer):
+            @property
+            def _current_context(self):
+                raise RuntimeError("No transformation is active")
+
+            def word(self, children):
+                return ''.join(children)
+
+        merged = merge_transformers(imported=Imported())
+        tree = Tree('imported__word', [Token('WORD', 'hello')])
+
+        self.assertEqual(merged.transform(tree), 'hello')
+
     def test_transform_token(self):
         class MyTransformer(Transformer):
             def INT(self, value):

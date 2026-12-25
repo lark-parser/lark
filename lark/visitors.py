@@ -226,10 +226,10 @@ def merge_transformers(base_transformer=None, **transformers_to_merge):
         base_transformer = Transformer()
     for prefix, transformer in transformers_to_merge.items():
         for method_name in dir(transformer):
+            if method_name.startswith("_") or method_name == "transform":
+                continue
             method = getattr(transformer, method_name)
             if not callable(method):
-                continue
-            if method_name.startswith("_") or method_name == "transform":
                 continue
             prefixed_method = prefix + "__" + method_name
             if hasattr(base_transformer, prefixed_method):

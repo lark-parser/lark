@@ -2582,23 +2582,27 @@ def _make_parser_test(LEXER, PARSER):
         def test_lexer_detect_newline_tokens(self):
             # Detect newlines in regular tokens
             g = _Lark(r"""start: "go" tail*
-            !tail : SA "@" | SB "@" | SC "@" | SD "@"
+            !tail : SA "@" | SB "@" | SC "@" | SD "@" | SE "@" | SF "@"
             SA : "a" /\n/
             SB : /b./s
             SC : "c" /[^a-z]/
             SD : "d" /\s/
+            SE : "e" /\W/
+            SF : "f" /\D/
             """)
-            a,b,c,d = [x.children[1] for x in g.parse('goa\n@b\n@c\n@d\n@').children]
+            a,b,c,d,e,f = [x.children[1] for x in g.parse('goa\n@b\n@c\n@d\n@e\n@f\n@').children]
             self.assertEqual(a.line, 2)
             self.assertEqual(b.line, 3)
             self.assertEqual(c.line, 4)
             self.assertEqual(d.line, 5)
+            self.assertEqual(e.line, 6)
+            self.assertEqual(f.line, 7)
 
             # Detect newlines in ignored tokens
-            for re in ['/\\n/', '/[^a-z]/', '/\\s/']:
-                g = _Lark('''!start: "a" "a"
+            for re in ['/\\n/', '/[^0-9]/', '/\\s/', '/\\W/', '/\\D/']:
+                g = _Lark('''!start: "1" "1"
                              %ignore {}'''.format(re))
-                a, b = g.parse('a\na').children
+                a, b = g.parse('1\n1').children
                 self.assertEqual(a.line, 1)
                 self.assertEqual(b.line, 2)
 

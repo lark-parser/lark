@@ -92,6 +92,20 @@ class TestNearley(unittest.TestCase):
         parse = d['parse']
         parse(u'"')
 
+    def test_slash_in_charclass(self):
+        grammar = r'''
+        main -> path | escaped
+        path -> [^/] [/] [^/]
+        escaped -> "x" [\/] [\\/]
+        '''
+        code = create_code_for_nearley_grammar(grammar, 'main', BUILTIN_PATH, './')
+        d = {}
+        exec (code, d)
+        parse = d['parse']
+        parse('a/b')
+        parse('x//')
+        parse('x/\\')
+
     def test_null(self):
         grammar = r'main -> "a" | null'
         code = create_code_for_nearley_grammar(grammar, 'main', BUILTIN_PATH, './')

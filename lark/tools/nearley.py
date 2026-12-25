@@ -1,6 +1,7 @@
 "Converts Nearley grammars to Lark"
 
 import os.path
+import re
 import sys
 import codecs
 import argparse
@@ -86,7 +87,8 @@ class NearleyToLark(Transformer):
         return self._extra_rule(rule)
 
     def regexp(self, r):
-        return '/%s/' % r
+        # Escape any unescaped '/', since it would end the Lark regexp literal
+        return '/%s/' % re.sub(r'(?<!\\)((?:\\\\)*)/', r'\1\\/', r)
 
     def null(self):
         return ''

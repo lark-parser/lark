@@ -1137,6 +1137,12 @@ class GrammarBuilder:
         if name.startswith('__'):
             self._grammar_error(is_term, 'Names starting with double-underscore are reserved (Error at {name})', name)
 
+        if override and is_term and self._definitions[name].tree is not None:
+            # Imported terminals already refer to the original tree, so replace its contents
+            base = self._definitions[name].tree
+            base.set(exp.data, exp.children)
+            exp = base
+
         self._definitions[name] = Definition(is_term, exp, params, self._check_options(is_term, options))
 
     def _extend(self, name, is_term, exp, params=(), options=None):

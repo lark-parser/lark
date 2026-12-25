@@ -92,6 +92,18 @@ class TestGrammar(TestCase):
         a = p.parse('cd')
         self.assertEqual(a.children[0].children, [Token('A', 'c'), Token('B', 'd')])
 
+    def test_override_terminal_used_by_imported_terminal(self):
+        p = Lark("""
+            start: INT
+
+            %import common (INT, DIGIT)
+
+            %override DIGIT: "0".."7"
+        """)
+
+        self.assertEqual(p.parse('17').children, ['17'])
+        self.assertRaises(UnexpectedInput, p.parse, '18')
+
     def test_extend_rule(self):
         p = Lark("""
             %import .grammars.ab (startab, A, B, expr)

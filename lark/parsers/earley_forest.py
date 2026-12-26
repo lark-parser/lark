@@ -477,6 +477,85 @@ class ForestSumVisitor(ForestVisitor):
     def visit_symbol_node_out(self, node):
         node.priority = max(child.priority for child in node.children)
 
+    def visit(self, root):
+        """Ambiguity-gated iterative post-order priority evaluation."""
+        neg_inf = float('-inf')
+        TokenNode_ = TokenNode
+        PackedNode_ = PackedNode
+        if isinstance(root, TokenNode_) or root.priority != neg_inf:
+            return
+
+        # Fast check: skip priority traversal if no SymbolNode in the forest is ambiguous.
+        check = [root]
+        seen_check = set()
+        ambiguous = isinstance(root, PackedNode_)
+        while check and not ambiguous:
+            n = check.pop()
+            if isinstance(n, TokenNode_):
+                continue
+            nid = id(n)
+            if nid in seen_check:
+                continue
+            seen_check.add(nid)
+            if isinstance(n, PackedNode_):
+                if n.right is not None:
+                    check.append(n.right)
+                if n.left is not None:
+                    check.append(n.left)
+            else:
+                if not n.paths_loaded:
+                    n.load_paths()
+                if len(n._children) > 1:
+                    ambiguous = True
+                    break
+                for ch in n._children:
+                    check.append(ch)
+        if not ambiguous:
+            return
+
+        nodes = [root]
+        expanded = [False]
+        in_progress = set()
+        while nodes:
+            node = nodes.pop()
+            if not expanded.pop():
+                if node.priority != neg_inf:
+                    continue
+                if isinstance(node, PackedNode_):
+                    nodes.append(node)
+                    expanded.append(True)
+                    right = node.right
+                    if right is not None and not isinstance(right, TokenNode_) and right.priority == neg_inf:
+                        nodes.append(right)
+                        expanded.append(False)
+                    left = node.left
+                    if left is not None and not isinstance(left, TokenNode_) and left.priority == neg_inf:
+                        nodes.append(left)
+                        expanded.append(False)
+                else:
+                    nid = id(node)
+                    if nid in in_progress:
+                        continue
+                    in_progress.add(nid)
+                    nodes.append(node)
+                    expanded.append(True)
+                    if not node.paths_loaded:
+                        node.load_paths()
+                    for child in node._children:
+                        if child.priority == neg_inf:
+                            nodes.append(child)
+                            expanded.append(False)
+            elif isinstance(node, PackedNode_):
+                prio = node.rule.options.priority if (not node.parent.is_intermediate and node.rule.options.priority) else 0
+                if node.right is not None:
+                    prio += node.right.priority
+                if node.left is not None:
+                    prio += node.left.priority
+                node.priority = prio
+            else:
+                in_progress.discard(id(node))
+                node.priority = max((c.priority for c in node._children), default=neg_inf)
+
 class PackedData():
     """Used in transformationss of packed nodes to distinguish the data
     that comes from the left child and the right child.

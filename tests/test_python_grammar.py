@@ -314,6 +314,24 @@ class TestPythonParser(TestCase):
         """)
         self.python_parser.parse(async_comprehension, start="file_input")
 
+    def test_starred_expression_lists(self):
+        statements = [
+            "return first, *rest",
+            "yield *items,",
+            "result += *left, *right",
+            "for item in *left, *right: pass",
+        ]
+        for stmt in statements:
+            with self.subTest(stmt=stmt):
+                tree = self.python_parser.parse("def f():\n    " + stmt + "\n", start="file_input")
+                value, = tree.find_data("testlist_tuple")
+                self.assertTrue(list(value.find_data("star_expr")))
+
+    def test_bare_starred_expression_is_not_a_tuple(self):
+        for stmt in ["return *items", "yield *items", "result += *items", "for x in *items: pass"]:
+            with self.subTest(stmt=stmt), self.assertRaises(ParseError):
+                self.python_parser.parse("def f():\n    " + stmt + "\n", start="file_input")
+
     def test_assign_to_variable_named_match(self):
         text = textwrap.dedent("""
         match = re.match(pattern, string)

@@ -282,6 +282,16 @@ class TestTreeTemplatesTemplateDefaultConf(unittest.TestCase):
         expected = Tree('root', [deepcopy(different), Tree('double', [Tree('value', ['same'])])])
         self.assertEqual(expected, TemplateTranslator({template: replacement}).translate(tree))
 
+    def test_template_apply_vars__string_variable__replaced(self):
+        template = Template(Tree("add", ["$x", Tree("num", ["1"])]))
+        value = Tree("value", ["v"])
+        tree = Tree("add", [value, Tree("num", ["1"])])
+
+        self.assertEqual({"x": value}, template.match(tree))
+        self.assertEqual(tree, template.apply_vars({"x": value}))
+        with self.assertRaises(MissingVariableError):
+            template.apply_vars({})
+
     def test_template_match__match_same_tree__empty_dictionary(self):
         tree = Tree("foo", children=["hi"])
         template = Template(tree)

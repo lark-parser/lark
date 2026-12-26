@@ -52,8 +52,8 @@ class SymbolNode(ForestNode):
         self.start = start
         self.end = end
         self._children = self.Set()
-        self.paths = self.Set()
-        self.paths_loaded = False
+        self.paths = None
+        self.paths_loaded = True
 
         ### We use inf here as it can be safely negated without resorting to conditionals,
         #   unlike None or float('NaN'), and sorts appropriately.
@@ -64,16 +64,20 @@ class SymbolNode(ForestNode):
         self._children.add(PackedNode(self, lr0, rule, start, left, right))
 
     def add_path(self, transitive, node):
+        if self.paths is None:
+            self.paths = self.Set()
         self.paths.add((transitive, node))
+        self.paths_loaded = False
 
     def load_paths(self):
-        for transitive, node in self.paths:
-            if transitive.next_titem is not None:
-                vn = type(self)(transitive.next_titem.s, transitive.next_titem.start, self.end)
-                vn.add_path(transitive.next_titem, node)
-                self.add_family(transitive.reduction.rule.origin, transitive.reduction.rule, transitive.reduction.start, transitive.reduction.node, vn)
-            else:
-                self.add_family(transitive.reduction.rule.origin, transitive.reduction.rule, transitive.reduction.start, transitive.reduction.node, node)
+        if self.paths:
+            for transitive, node in self.paths:
+                if transitive.next_titem is not None:
+                    vn = type(self)(transitive.next_titem.s, transitive.next_titem.start, self.end)
+                    vn.add_path(transitive.next_titem, node)
+                    self.add_family(transitive.reduction.rule.origin, transitive.reduction.rule, transitive.reduction.start, transitive.reduction.node, vn)
+                else:
+                    self.add_family(transitive.reduction.rule.origin, transitive.reduction.rule, transitive.reduction.start, transitive.reduction.node, node)
         self.paths_loaded = True
 
     @property

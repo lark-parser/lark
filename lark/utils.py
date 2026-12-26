@@ -391,8 +391,10 @@ class OrderedSet(AbstractSet[T]):
 
     (relies on the dictionary being ordered)
     """
-    def __init__(self, items: Iterable[T] =()):
-        self.d = dict.fromkeys(items)
+    __slots__ = ('d',)
+
+    def __init__(self, items: Iterable[T] = ()):
+        self.d = dict.fromkeys(items) if items else {}
 
     def __contains__(self, item: Any) -> bool:
         return item in self.d

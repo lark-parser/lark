@@ -55,7 +55,7 @@ assign_stmt: annassign | augassign | assign
 
 annassign: testlist_star_expr ":" test ["=" test]
 assign: testlist_star_expr ("=" (yield_expr|testlist_star_expr))+
-augassign: testlist_star_expr augassign_op (yield_expr|testlist)
+augassign: testlist_star_expr augassign_op (yield_expr|star_expressions)
 !augassign_op: "+=" | "-=" | "*=" | "@=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" | "**=" | "//="
 ?testlist_star_expr: test_or_star_expr
                    | test_or_star_expr ("," test_or_star_expr)+ ","?  -> tuple
@@ -67,7 +67,7 @@ pass_stmt: "pass"
 ?flow_stmt: break_stmt | continue_stmt | return_stmt | raise_stmt | yield_stmt
 break_stmt: "break"
 continue_stmt: "continue"
-return_stmt: "return" [testlist]
+return_stmt: "return" [star_expressions]
 yield_stmt: yield_expr
 raise_stmt: "raise" [test ["from" test]]
 import_stmt: import_name | import_from
@@ -91,7 +91,7 @@ if_stmt: "if" test ":" suite elifs ["else" ":" suite]
 elifs: elif_*
 elif_: "elif" test ":" suite
 while_stmt: "while" test ":" suite ["else" ":" suite]
-for_stmt: "for" exprlist "in" testlist ":" suite ["else" ":" suite]
+for_stmt: "for" exprlist "in" star_expressions ":" suite ["else" ":" suite]
 try_stmt: "try" ":" suite except_clauses ["else" ":" suite] [finally]
         | "try" ":" suite finally   -> try_finally
 finally: "finally" ":" suite
@@ -226,6 +226,9 @@ _tuple_inner: test_or_star_expr (("," test_or_star_expr)+ [","] | ",")
 sliceop: ":" [test]
 ?exprlist: (expr|star_expr)
          | (expr|star_expr) (("," (expr|star_expr))+ [","]|",")
+?star_expressions: testlist
+                 | star_expr "," _exprlist? -> testlist_tuple
+                 | test ("," test)* "," star_expr ("," _exprlist?)? -> testlist_tuple
 ?testlist: test | testlist_tuple
 testlist_tuple: test (("," test)+ [","] | ",")
 _dict_exprlist: (key_value | "**" expr) ("," (key_value | "**" expr))* [","]
@@ -260,7 +263,7 @@ ASYNC: "async"
 // not used in grammar, but may appear in "node" passed from Parser to Compiler
 encoding_decl: name
 
-yield_expr: "yield" [testlist]
+yield_expr: "yield" [star_expressions]
           | "yield" "from" test -> yield_from
 
 number: DEC_NUMBER | HEX_NUMBER | BIN_NUMBER | OCT_NUMBER | FLOAT_NUMBER | IMAG_NUMBER

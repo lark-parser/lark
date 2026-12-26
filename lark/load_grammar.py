@@ -596,6 +596,12 @@ def _literal_to_pattern(literal):
         assert False, 'Invariant failed: literal.type not in ["STRING", "REGEXP"]'
 
 
+def _range_bound(s):
+    c = eval_escaping(s).replace('\\\\', '\\')
+    assert len(c) == 1
+    return '\\' + c if c in '\\]^-' else s
+
+
 @inline_args
 class PrepareLiterals(Transformer_InPlace):
     def literal(self, literal):
@@ -603,9 +609,8 @@ class PrepareLiterals(Transformer_InPlace):
 
     def range(self, start, end):
         assert start.type == end.type == 'STRING'
-        start = start.value[1:-1]
-        end = end.value[1:-1]
-        assert len(eval_escaping(start)) == len(eval_escaping(end)) == 1
+        start = _range_bound(start.value[1:-1])
+        end = _range_bound(end.value[1:-1])
         regexp = '[%s-%s]' % (start, end)
         return ST('pattern', [PatternRE(regexp)])
 

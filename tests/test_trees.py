@@ -508,6 +508,19 @@ class TestTrees(TestCase):
 
         assert MyTransformer().transform(t) is None
 
+    def test_interpreter_deepcopy(self):
+        # __getattr__ must not answer dunder lookups with __default__,
+        # or copy.deepcopy() mistakes it for __deepcopy__ and crashes.
+        class MyInterpreter(Interpreter):
+            pass
+
+        interpreter = MyInterpreter()
+        self.assertFalse(hasattr(interpreter, '__deepcopy__'))
+        copied = copy.deepcopy(interpreter)
+        self.assertIsInstance(copied, MyInterpreter)
+        # Rule dispatch through __default__ still works.
+        self.assertEqual(copied.visit(self.tree1), [['x'], ['y'], ['z']])
+
     def test_incorrect_use_of_decorators(self):
         class TestVisitor1(Visitor):
             @visit_children_decor

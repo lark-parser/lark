@@ -441,6 +441,10 @@ class Interpreter(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
         ]
 
     def __getattr__(self, name):
+        # Don't impersonate dunder methods (e.g. __deepcopy__): stdlib code
+        # probes for them with getattr() and would call __default__ instead.
+        if name.startswith('__') and name.endswith('__'):
+            raise AttributeError(name)
         return self.__default__
 
     def __default__(self, tree):

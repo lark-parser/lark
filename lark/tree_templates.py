@@ -102,15 +102,23 @@ class _ReplaceVars(Transformer[str, Tree[str]]):
         self._conf = conf
         self._vars = vars
 
+    def _get_var(self, var: str) -> Tree[str]:
+        try:
+            return self._vars[var]
+        except KeyError:
+            raise MissingVariableError(f"No mapping for template variable ({var})")
+
+    def _replace_leaf(self, child):
+        var = self._conf.test_var(child) if isinstance(child, str) else None
+        return self._get_var(var) if var else child
+
     def __default__(self, data, children, meta) -> Tree[str]:
         tree = super().__default__(data, children, meta)
 
         var = self._conf.test_var(tree)
         if var:
-            try:
-                return self._vars[var]
-            except KeyError:
-                raise MissingVariableError(f"No mapping for template variable ({var})")
+            return self._get_var(var)
+        tree.children = [self._replace_leaf(c) for c in tree.children]
         return tree
 
 

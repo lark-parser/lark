@@ -1343,6 +1343,19 @@ def _make_parser_test(LEXER, PARSER):
             g.parse('\x01\x02\x03')
 
 
+        def test_literal_range_regexp_special_chars(self):
+            g = _Lark(r"""start: A+
+                          A: "\\".."^"
+                          """)
+            g.parse('\\]^')
+            self.assertRaises(UnexpectedCharacters, g.parse, 'a')
+
+            g = _Lark(r"""start: A+
+                          A: "^".."a"
+                          """)
+            g.parse('^_`a')
+            self.assertRaises(UnexpectedCharacters, g.parse, 'b')
+
         def test_bytes_utf8(self):
             g = r"""
             start: BOM? char+

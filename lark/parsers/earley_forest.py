@@ -523,6 +523,96 @@ class ForestToParseTree(ForestTransformer):
         self._cycle_node = None
         self._successful_visits = set()
 
+    def transform(self, root):
+        """Iterative post-order SPPF-to-Tree transform for ``resolve_ambiguity=True``."""
+        if not self.resolve_ambiguity:
+            return super(ForestToParseTree, self).transform(root)
+        if self.prioritizer:
+            self.prioritizer.visit(root)
+
+        use_cache = self._use_cache
+        cache = {} if use_cache else None
+        callbacks = self.callbacks
+        is_base = type(self) is ForestToParseTree
+        TokenNode_ = TokenNode
+        SymbolNode_ = SymbolNode
+        NO_DATA = PackedData.NO_DATA
+
+        nodes = [root]
+        expanded = [False]
+        results = []
+        in_progress = set()
+
+        while nodes:
+            node = nodes.pop()
+            if isinstance(node, TokenNode_):
+                expanded.pop()
+                results.append(node.token if is_base else self.transform_token_node(node.token))
+                continue
+
+            if not expanded.pop():
+                if isinstance(node, SymbolNode_):
+                    nid = id(node)
+                    if nid in in_progress:
+                        self._cache = {}
+                        self._on_cycle_retreat = False
+                        self._cycle_node = None
+                        self._successful_visits.clear()
+                        return super(ForestToParseTree, self).transform(root)
+                    in_progress.add(nid)
+                    if not node.paths_loaded:
+                        node.load_paths()
+                    packed = next(iter(node._children)) if len(node._children) == 1 else node.children[0]
+                    nodes.append(node)
+                    expanded.append(True)
+                    if use_cache and id(packed) in cache:
+                        results.append(cache[id(packed)])
+                    else:
+                        nodes.append(packed)
+                        expanded.append(False)
+                else:
+                    nodes.append(node)
+                    expanded.append(True)
+                    if node.right is not None:
+                        nodes.append(node.right)
+                        expanded.append(False)
+                    if node.left is not None:
+                        nodes.append(node.left)
+                        expanded.append(False)
+            elif isinstance(node, SymbolNode_):
+                in_progress.discard(id(node))
+                val = results.pop()
+                if val is Discard or node.is_intermediate:
+                    results.append(val)
+                elif is_base:
+                    if hasattr(val, 'data') and val.data == '_ambig':
+                        val = self._call_ambig_func(node, self._collapse_ambig([val]))
+                    results.append(val)
+                else:
+                    results.append(self._call_ambig_func(node, self._collapse_ambig([val])))
+            else:
+                children_out = []
+                rval = results.pop() if node.right is not None else NO_DATA
+                lval = results.pop() if node.left is not None else NO_DATA
+                if lval is not NO_DATA and lval is not Discard:
+                    if node.left.is_intermediate and isinstance(lval, list):
+                        children_out.extend(lval)
+                    else:
+                        children_out.append(lval)
+                if rval is not NO_DATA and rval is not Discard:
+                    children_out.append(rval)
+                if node.parent.is_intermediate:
+                    transformed = children_out
+                elif is_base:
+                    transformed = callbacks[node.rule](children_out)
+                else:
+                    transformed = self._call_rule_func(node, children_out)
+                if use_cache:
+                    cache[id(node)] = transformed
+                results.append(transformed)
+
+        return results[0] if results else Discard
+
     def visit(self, root):
         if self.prioritizer:
             self.prioritizer.visit(root)

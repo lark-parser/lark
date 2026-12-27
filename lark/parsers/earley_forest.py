@@ -525,7 +525,7 @@ class ForestToParseTree(ForestTransformer):
 
     def transform(self, root):
         """Iterative post-order SPPF-to-Tree transform for ``resolve_ambiguity=True``."""
-        if not self.resolve_ambiguity:
+        if not self.resolve_ambiguity or type(self) is not ForestToParseTree:
             return super(ForestToParseTree, self).transform(root)
         if self.prioritizer:
             self.prioritizer.visit(root)
@@ -533,7 +533,6 @@ class ForestToParseTree(ForestTransformer):
         use_cache = self._use_cache
         cache = {} if use_cache else None
         callbacks = self.callbacks
-        is_base = type(self) is ForestToParseTree
         TokenNode_ = TokenNode
         SymbolNode_ = SymbolNode
         NO_DATA = PackedData.NO_DATA
@@ -547,7 +546,7 @@ class ForestToParseTree(ForestTransformer):
             node = nodes.pop()
             if isinstance(node, TokenNode_):
                 expanded.pop()
-                results.append(node.token if is_base else self.transform_token_node(node.token))
+                results.append(node.token)
                 continue
 
             if not expanded.pop():
@@ -558,7 +557,12 @@ class ForestToParseTree(ForestTransformer):
                         self._on_cycle_retreat = False
                         self._cycle_node = None
                         self._successful_visits.clear()
-                        return super(ForestToParseTree, self).transform(root)
+                        saved_prioritizer = self.prioritizer
+                        self.prioritizer = None
+                        try:
+                            return super(ForestToParseTree, self).transform(root)
+                        finally:
+                            self.prioritizer = saved_prioritizer
                     in_progress.add(nid)
                     if not node.paths_loaded:
                         node.load_paths()
@@ -584,12 +588,10 @@ class ForestToParseTree(ForestTransformer):
                 val = results.pop()
                 if val is Discard or node.is_intermediate:
                     results.append(val)
-                elif is_base:
+                else:
                     if hasattr(val, 'data') and val.data == '_ambig':
                         val = self._call_ambig_func(node, self._collapse_ambig([val]))
                     results.append(val)
-                else:
-                    results.append(self._call_ambig_func(node, self._collapse_ambig([val])))
             else:
                 children_out = []
                 rval = results.pop() if node.right is not None else NO_DATA
@@ -603,15 +605,14 @@ class ForestToParseTree(ForestTransformer):
                     children_out.append(rval)
                 if node.parent.is_intermediate:
                     transformed = children_out
-                elif is_base:
-                    transformed = callbacks[node.rule](children_out)
                 else:
-                    transformed = self._call_rule_func(node, children_out)
+                    transformed = callbacks[node.rule](children_out)
                 if use_cache:
                     cache[id(node)] = transformed
                 results.append(transformed)
 
-        return results[0] if results else Discard
+        res = results[0] if results else Discard
+        return None if res is Discard else res
 
     def visit(self, root):
         if self.prioritizer:

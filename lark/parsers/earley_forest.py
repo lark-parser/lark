@@ -478,48 +478,25 @@ class ForestSumVisitor(ForestVisitor):
         node.priority = max(child.priority for child in node.children)
 
     def visit(self, root):
-        """Ambiguity-gated iterative post-order priority evaluation."""
+        """Iterative post-order priority evaluation with slot memoization."""
+        if type(self) is not ForestSumVisitor:
+            return super(ForestSumVisitor, self).visit(root)
         neg_inf = float('-inf')
         TokenNode_ = TokenNode
         PackedNode_ = PackedNode
         if isinstance(root, TokenNode_) or root.priority != neg_inf:
             return
 
-        # Fast check: skip priority traversal if no SymbolNode in the forest is ambiguous.
-        check = [root]
-        seen_check = set()
-        ambiguous = isinstance(root, PackedNode_)
-        while check and not ambiguous:
-            n = check.pop()
-            if isinstance(n, TokenNode_):
-                continue
-            nid = id(n)
-            if nid in seen_check:
-                continue
-            seen_check.add(nid)
-            if isinstance(n, PackedNode_):
-                if n.right is not None:
-                    check.append(n.right)
-                if n.left is not None:
-                    check.append(n.left)
-            else:
-                if not n.paths_loaded:
-                    n.load_paths()
-                if len(n._children) > 1:
-                    ambiguous = True
-                    break
-                for ch in n._children:
-                    check.append(ch)
-        if not ambiguous:
-            return
-
         nodes = [root]
         expanded = [False]
         in_progress = set()
+        neg_inf_done = None
         while nodes:
             node = nodes.pop()
             if not expanded.pop():
                 if node.priority != neg_inf:
+                    continue
+                if neg_inf_done is not None and id(node) in neg_inf_done:
                     continue
                 if isinstance(node, PackedNode_):
                     nodes.append(node)
@@ -541,10 +518,17 @@ class ForestSumVisitor(ForestVisitor):
                     expanded.append(True)
                     if not node.paths_loaded:
                         node.load_paths()
-                    for child in node._children:
+                    children = node._children
+                    if len(children) == 1:
+                        child = next(iter(children))
                         if child.priority == neg_inf:
                             nodes.append(child)
                             expanded.append(False)
+                    elif children:
+                        for child in reversed(node.children):
+                            if child.priority == neg_inf:
+                                nodes.append(child)
+                                expanded.append(False)
             elif isinstance(node, PackedNode_):
                 prio = node.rule.options.priority if (not node.parent.is_intermediate and node.rule.options.priority) else 0
                 if node.right is not None:
@@ -552,9 +536,19 @@ class ForestSumVisitor(ForestVisitor):
                 if node.left is not None:
                     prio += node.left.priority
                 node.priority = prio
+                if prio == neg_inf:
+                    if neg_inf_done is None:
+                        neg_inf_done = set()
+                    neg_inf_done.add(id(node))
             else:
-                in_progress.discard(id(node))
-                node.priority = max((c.priority for c in node._children), default=neg_inf)
+                nid = id(node)
+                in_progress.discard(nid)
+                prio = max((c.priority for c in node._children), default=neg_inf)
+                node.priority = prio
+                if prio == neg_inf:
+                    if neg_inf_done is None:
+                        neg_inf_done = set()
+                    neg_inf_done.add(nid)
 
 class PackedData():
     """Used in transformationss of packed nodes to distinguish the data

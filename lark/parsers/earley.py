@@ -9,7 +9,7 @@ The Earley parser outputs an SPPF-tree as per that document. The SPPF tree forma
 is explained here: https://lark-parser.readthedocs.io/en/latest/_static/sppf/sppf.html
 """
 
-from typing import TYPE_CHECKING, Callable, Optional, List, Any
+from typing import TYPE_CHECKING, Callable, Optional, List, Dict, Tuple, Any
 from collections import deque
 
 from ..lexer import Token
@@ -18,7 +18,7 @@ from ..exceptions import UnexpectedEOF, UnexpectedToken
 from ..utils import logger, OrderedSet, dedup_list
 from .grammar_analysis import GrammarAnalyzer
 from ..grammar import NonTerminal
-from .earley_common import Item
+from .earley_common import Item, build_rule_states
 from .earley_forest import ForestSumVisitor, SymbolNode, StableSymbolNode, TokenNode, ForestToParseTree
 
 if TYPE_CHECKING:
@@ -74,8 +74,23 @@ class Parser:
 
         self.term_matcher = term_matcher
 
+        intern_sym: Dict[Any, Any] = {}
+        rule_states: Dict[int, Tuple[Any, ...]] = {id(r): build_rule_states(r, intern_sym) for r in parser_conf.rules}
+        self._intern_sym = intern_sym
+        self._predicted_states: Dict[Any, Tuple[Tuple[Any, ...], Tuple[Any, ...]]] = {}
+        for origin, rules in self.predictions.items():
+            c_origin = intern_sym.setdefault(origin, origin)
+            t_states: List[Any] = []
+            nt_states: List[Any] = []
+            for r in rules:
+                st0 = rule_states.get(id(r))
+                if st0 is None:
+                    st0 = rule_states[id(r)] = build_rule_states(r, intern_sym)
+                (t_states if (st0[0].expect is not None and st0[0].expect.is_term) else nt_states).append(st0[0])
+            self._predicted_states[c_origin] = (tuple(t_states), tuple(nt_states))
 
-    def predict_and_complete(self, i, to_scan, columns, transitives, node_cache):
+
+    def predict_and_complete(self, i, to_scan, columns, transitives, node_cache, waiting_by_col=None):
         """The core Earley Predictor and Completer.
 
         At each stage of the input, we handling any completed items (things
@@ -86,8 +101,12 @@ class Parser:
         # Held Completions (H in E.Scotts paper).
         held_completions = {}
         predicted = set()
+        predicted_states = self._predicted_states
+        from_state = Item.from_state
+        SymbolNode = self.SymbolNode
 
         column = columns[i]
+
         # R (items) = Ei (column.items)
         items = deque(column)
         while items:
@@ -97,13 +116,13 @@ class Parser:
             if item.is_complete:   ### (item.s == string)
                 if item.node is None:
                     label = (item.s, item.start, i)
-                    item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, self.SymbolNode(*label))
+                    item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, SymbolNode(*label))
                     item.node.add_family(item.s, item.rule, item.start, None, None)
 
                 # create_leo_transitives(item.rule.origin, item.start)
 
                 ###R Joop Leo right recursion Completer
-                if item.rule.origin in transitives[item.start]:
+                if transitives[item.start] and item.rule.origin in transitives[item.start]:
                     transitive = transitives[item.start][item.s]
                     if transitive.previous in transitives[transitive.column]:
                         root_transitive = transitives[transitive.column][transitive.previous]
@@ -112,60 +131,78 @@ class Parser:
 
                     new_item = Item(transitive.rule, transitive.ptr, transitive.start)
                     label = (root_transitive.s, root_transitive.start, i)
-                    new_item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, self.SymbolNode(*label))
+                    new_item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, SymbolNode(*label))
                     new_item.node.add_path(root_transitive, item.node)
-                    if new_item.expect in self.TERMINALS:
-                        # Add (B :: aC.B, h, y) to Q
+                    if new_item.expect is not None and new_item.expect.is_term:
                         to_scan.add(new_item)
                     elif new_item not in column:
-                        # Add (B :: aC.B, h, y) to Ei and R
                         column.add(new_item)
                         items.append(new_item)
                 ###R Regular Earley completer
                 else:
-                    # Empty has 0 length. If we complete an empty symbol in a particular
-                    # parse step, we need to be able to use that same empty symbol to complete
-                    # any predictions that result, that themselves require empty. Avoids
-                    # infinite recursion on empty symbols.
-                    # held_completions is 'H' in E.Scott's paper.
                     is_empty_item = item.start == i
                     if is_empty_item:
-                        held_completions[item.rule.origin] = item.node
+                        held_completions[item.s] = item.node
 
-                    originators = [originator for originator in columns[item.start] if originator.expect is not None and originator.expect == item.s]
+                    start_col = columns[item.start]
+                    if waiting_by_col is not None and not is_empty_item and len(start_col) >= 64:
+                        start_waiting = waiting_by_col.get(item.start)
+                        if start_waiting is None:
+                            start_waiting = {}
+                            for orig in start_col:
+                                if orig.expect is not None:
+                                    start_waiting.setdefault(orig.expect, []).append(orig)
+                            waiting_by_col[item.start] = start_waiting
+                        originators = start_waiting.get(item.s, ())
+                    else:
+                        item_s = item.s
+                        if item._state is not None:
+                            originators = [orig for orig in start_col if orig.expect is item_s or (orig._state is None and orig.expect == item_s)]
+                        else:
+                            originators = [orig for orig in start_col if orig.expect is not None and orig.expect == item_s]
+
                     for originator in originators:
                         new_item = originator.advance()
                         label = (new_item.s, originator.start, i)
-                        new_item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, self.SymbolNode(*label))
+                        new_item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, SymbolNode(*label))
                         new_item.node.add_family(new_item.s, new_item.rule, i, originator.node, item.node)
-                        if new_item.expect in self.TERMINALS:
-                            # Add (B :: aC.B, h, y) to Q
+                        if new_item.expect is not None and new_item.expect.is_term:
                             to_scan.add(new_item)
                         elif new_item not in column:
-                            # Add (B :: aC.B, h, y) to Ei and R
                             column.add(new_item)
                             items.append(new_item)
 
             ### The Earley predictor
-            elif item.expect in self.NON_TERMINALS: ### (item.s == lr0)
-                new_items = []
-                # An item with ptr == 0 entered this column with a whole prediction closure,
-                # which already covers what it would predict.
-                if item.ptr and item.expect not in predicted:
-                    predicted.add(item.expect)
-                    for rule in self.predictions[item.expect]:
-                        new_items.append(Item(rule, 0, i))
+            elif item.expect is not None and not item.expect.is_term: ### (item.s == lr0)
+                exp = item.expect
+                if item.ptr and exp not in predicted:
+                    predicted.add(exp)
+                    p_pair = predicted_states.get(exp)
+                    if p_pair is not None:
+                        t_states, nt_states = p_pair
+                        for pst in t_states:
+                            to_scan.add(from_state(pst, i))
+                        for pst in nt_states:
+                            ni = from_state(pst, i)
+                            if ni not in column:
+                                column.add(ni)
+                                items.append(ni)
+                    else:
+                        for rule in self.predictions[exp]:
+                            ni = Item(rule, 0, i)
+                            if ni.expect is not None and ni.expect.is_term:
+                                to_scan.add(ni)
+                            elif ni not in column:
+                                column.add(ni)
+                                items.append(ni)
 
                 # Process any held completions (H).
-                if item.expect in held_completions:
+                if exp in held_completions:
                     new_item = item.advance()
                     label = (new_item.s, item.start, i)
-                    new_item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, self.SymbolNode(*label))
-                    new_item.node.add_family(new_item.s, new_item.rule, new_item.start, item.node, held_completions[item.expect])
-                    new_items.append(new_item)
-
-                for new_item in new_items:
-                    if new_item.expect in self.TERMINALS:
+                    new_item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, SymbolNode(*label))
+                    new_item.node.add_family(new_item.s, new_item.rule, new_item.start, item.node, held_completions[exp])
+                    if new_item.expect is not None and new_item.expect.is_term:
                         to_scan.add(new_item)
                     elif new_item not in column:
                         column.add(new_item)
@@ -203,7 +240,7 @@ class Parser:
             transitives.append({})
             node_cache = {}
 
-            for item in self.Set(to_scan):
+            for item in to_scan:
                 if match(item.expect, token):
                     new_item = item.advance()
                     label = (new_item.s, new_item.start, i + 1)
@@ -219,7 +256,7 @@ class Parser:
                     new_item.node = node_cache[label] if label in node_cache else node_cache.setdefault(label, self.SymbolNode(*label))
                     new_item.node.add_family(new_item.s, item.rule, new_item.start, item.node, token_node)
 
-                    if new_item.expect in self.TERMINALS:
+                    if new_item.expect is not None and new_item.expect.is_term:
                         # add (B ::= Aai+1.B, h, y) to Q'
                         next_to_scan.add(new_item)
                     else:
@@ -249,8 +286,9 @@ class Parser:
         expects = {i.expect for i in to_scan}
         i = 0
         node_cache = {}
+        waiting_by_col = {}
         for token in lexer.lex(expects):
-            self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+            self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
             to_scan, node_cache = scan(i, token, to_scan)
             i += 1
@@ -258,7 +296,7 @@ class Parser:
             expects.clear()
             expects |= {i.expect for i in to_scan}
 
-        self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+        self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
         ## Column is now the final column in the parse.
         assert i == len(columns)-1
@@ -274,12 +312,20 @@ class Parser:
         ## Predict for the start_symbol.
         # Add predicted items to the first Earley set (for the predictor) if they
         # result in a non-terminal, or the scanner if they result in a terminal.
-        for rule in self.predictions[start_symbol]:
-            item = Item(rule, 0, 0)
-            if item.expect in self.TERMINALS:
-                to_scan.add(item)
-            else:
-                columns[0].add(item)
+        p_pair = self._predicted_states.get(self._intern_sym.get(start_symbol, start_symbol))
+        if p_pair is not None:
+            t_states, nt_states = p_pair
+            for pst in t_states:
+                to_scan.add(Item.from_state(pst, 0))
+            for pst in nt_states:
+                columns[0].add(Item.from_state(pst, 0))
+        else:
+            for rule in self.predictions[start_symbol]:
+                item = Item(rule, 0, 0)
+                if item.expect in self.TERMINALS:
+                    to_scan.add(item)
+                else:
+                    columns[0].add(item)
 
         to_scan = self._parse(lexer, columns, to_scan, start_symbol)
 

@@ -56,8 +56,17 @@ class Parser(BaseParser):
             # they complete, we push all tokens into a buffer (delayed_matches), to
             # be held possibly for a later parse step when we reach the point in the
             # input stream at which they complete.
-            for item in self.Set(to_scan):
-                m = match(item.expect, stream, i)
+            match_cache = {} if len(to_scan) > 1 else None
+            for item in to_scan:
+                exp = item.expect
+                if match_cache is None:
+                    m = match(exp, stream, i)
+                else:
+                    exp_id = id(exp)
+                    if exp_id in match_cache:
+                        m = match_cache[exp_id]
+                    else:
+                        m = match_cache[exp_id] = match(exp, stream, i)
                 if m:
                     t = Token(item.expect.name, m.group(0), i, text_line, text_column)
                     delayed_matches[m.end()].append( (item, i, t) )
@@ -98,7 +107,7 @@ class Parser(BaseParser):
             # and create the symbol node in the SPPF tree. Advance the item that completed,
             # and add the resulting new item to either the Earley set (for processing by the
             # completer/predictor) or the to_scan buffer for the next parse step.
-            for item, start, token in delayed_matches[i+1]:
+            for item, start, token in delayed_matches.pop(i + 1, ()):
                 if token is not None:
                     token.end_line = text_line
                     token.end_column = text_column + 1
@@ -111,7 +120,7 @@ class Parser(BaseParser):
                     new_item.node.add_family(new_item.s, item.rule, new_item.start, item.node, token_node)
                 else:
                     # Handle items carried over due to ignores
-                    new_item = Item(item.rule, item.ptr, item.start)
+                    new_item = item.copy()
                     if item.node is not None:
                         # new_item.node and item.node both represent the same symbol, so merge their children
                         label = (new_item.s, new_item.start, i + 1)
@@ -119,14 +128,12 @@ class Parser(BaseParser):
                         for child in item.node.children:
                             new_item.node.add_family(new_item.s, child.rule, new_item.start, child.left, child.right)
 
-                if new_item.expect in self.TERMINALS:
+                if new_item.expect is not None and new_item.expect.is_term:
                     # add (B ::= Aai+1.B, h, y) to Q'
                     next_to_scan.add(new_item)
                 else:
                     # add (B ::= Aa+1.B, h, y) to Ei+1
                     next_set.add(new_item)
-
-            del delayed_matches[i+1]    # No longer needed, so unburden memory
 
             if not next_set and not delayed_matches and not next_to_scan:
                 considered_rules = list(sorted(to_scan, key=lambda key: key.rule.origin.name))
@@ -155,8 +162,9 @@ class Parser(BaseParser):
         # step.
         i = 0
         node_cache = {}
+        waiting_by_col = {}
         for token in stream:
-            self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+            self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
             to_scan, node_cache = scan(i, to_scan)
 
@@ -167,7 +175,7 @@ class Parser(BaseParser):
                 text_column += 1
             i += 1
 
-        self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+        self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
         ## Column is now the final column in the parse.
         assert i == len(columns)-1

@@ -329,6 +329,17 @@ class TestPythonParser(TestCase):
 
         self._test_parsed_is_file_containing_only_this_statement(text, "if_stmt")
 
+    def test_indenter_unmatched_close_paren_does_not_assert(self):
+        for closing, token_type in [(")", "RPAR"), ("]", "RSQB"), ("}", "RBRACE")]:
+            with self.subTest(closing=closing):
+                text = closing + "\n"
+                tokens = list(self.python_parser.lex(text))
+                self.assertEqual(tokens[0].type, token_type)
+                self.assertEqual(tokens[1].type, "_NEWLINE")
+                with self.assertRaises(UnexpectedToken):
+                    self.python_parser.parse(text, start="file_input")
+
+
 
 if __name__ == '__main__':
     main()

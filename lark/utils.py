@@ -386,13 +386,18 @@ def small_factors(n: int, max_factor: int) -> List[Tuple[int, int]]:
     assert False, "Failed to factorize %s" % n
 
 
+_EMPTY: Tuple[Any, ...] = ()
+
+
 class OrderedSet(AbstractSet[T]):
     """A minimal OrderedSet implementation, using a dictionary.
 
     (relies on the dictionary being ordered)
     """
-    def __init__(self, items: Iterable[T] =()):
-        self.d = dict.fromkeys(items)
+    __slots__ = ('d',)
+
+    def __init__(self, items: Iterable[T] = _EMPTY):
+        self.d = {} if items is _EMPTY else dict.fromkeys(items)
 
     def __contains__(self, item: Any) -> bool:
         return item in self.d

@@ -523,5 +523,74 @@ class TestTrees(TestCase):
             self.assertIn("visit_children_decor", str(e.exception))
             self.assertIn("Interpreter", str(e.exception))
 
+    def test_ordered_set_slots_and_falsey_iterable(self):
+        import pickle
+        from lark.utils import OrderedSet
+
+        empty = OrderedSet()
+        self.assertFalse(hasattr(empty, '__dict__'))
+        self.assertEqual(len(empty), 0)
+        self.assertFalse(empty)
+
+        class FalseyIterable:
+            def __bool__(self):
+                return False
+            def __iter__(self):
+                yield 'b'
+                yield 'a'
+                yield 'b'
+
+        s = OrderedSet(FalseyIterable())
+        self.assertEqual(list(s), ['b', 'a'])
+        self.assertEqual(list(copy.copy(s)), ['b', 'a'])
+        self.assertEqual(list(copy.deepcopy(s)), ['b', 'a'])
+        self.assertEqual(list(pickle.loads(pickle.dumps(s))), ['b', 'a'])
+
+    def test_symbol_node_lazy_paths(self):
+        from collections import namedtuple
+        from lark.grammar import NonTerminal, Rule, Terminal
+        from lark.parsers.earley_forest import SymbolNode, TokenNode
+
+        FakeReduction = namedtuple('FakeReduction', ('rule', 'start', 'node'))
+        FakeTransitive = namedtuple('FakeTransitive', ('s', 'start', 'next_titem', 'reduction'))
+
+        nt_a = NonTerminal('a')
+        nt_b = NonTerminal('b')
+        t_x = Terminal('X')
+        rule_a = Rule(nt_a, [t_x, nt_b])
+        rule_b = Rule(nt_b, [t_x])
+
+        node = SymbolNode(nt_a, 0, 2)
+        self.assertIsNone(node.paths)
+        self.assertTrue(node.paths_loaded)
+        self.assertEqual(node.children, [])
+
+        leaf = TokenNode(Token('X', 'x'), None)
+        inner_titem = FakeTransitive(
+            s=nt_b,
+            start=1,
+            next_titem=None,
+            reduction=FakeReduction(rule=rule_b, start=1, node=None),
+        )
+        outer_titem = FakeTransitive(
+            s=nt_a,
+            start=0,
+            next_titem=inner_titem,
+            reduction=FakeReduction(rule=rule_a, start=0, node=leaf),
+        )
+        node.add_path(outer_titem, leaf)
+        self.assertIsNotNone(node.paths)
+        self.assertFalse(node.paths_loaded)
+
+        children = node.children
+        self.assertTrue(node.paths_loaded)
+        self.assertEqual(len(children), 1)
+        self.assertEqual(children[0].rule, rule_a)
+        self.assertIs(children[0].left, leaf)
+        right_children = children[0].right.children
+        self.assertEqual(len(right_children), 1)
+        self.assertEqual(right_children[0].rule, rule_b)
+        self.assertIs(right_children[0].right, leaf)
+
 if __name__ == '__main__':
     unittest.main()

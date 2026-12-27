@@ -224,5 +224,58 @@ class TestTreeForestTransformer(unittest.TestCase):
         expected = ['a', 'b', 'c', 'd']
         self.assertEqual(result, expected)
 
+    def test_forest_to_parse_tree_subclass_delegation(self):
+        from lark.parsers.earley_forest import ForestToParseTree
+
+        seen = []
+
+        class CustomForestToParseTree(ForestToParseTree):
+            def transform_symbol_node(self, node, data):
+                seen.append(node.s.name)
+                return super().transform_symbol_node(node, data)
+
+        grammar = 'start: "a"'
+        forest = Lark(grammar, parser='earley', ambiguity='forest').parse('a')
+        callbacks = Lark(grammar, parser='earley', ambiguity='resolve').parser.parser.callbacks
+        result = CustomForestToParseTree(callbacks=callbacks, resolve_ambiguity=True).transform(forest)
+        self.assertEqual(result, Tree('start', []))
+        self.assertIn('start', seen)
+
+    def test_forest_to_parse_tree_discard_root_returns_none(self):
+        from lark.parsers.earley_forest import ForestToParseTree
+
+        class DiscardRoot(TreeForestTransformer):
+            def start(self, data):
+                return Discard
+
+        self.assertIsNone(DiscardRoot(resolve_ambiguity=True).transform(self.forest))
+
+        grammar = 'start: "a"'
+        forest = Lark(grammar, parser='earley', ambiguity='forest').parse('a')
+        resolve_callbacks = Lark(grammar, parser='earley', ambiguity='resolve').parser.parser.callbacks
+        callbacks = {rule: (lambda _children: Discard) for rule in resolve_callbacks}
+        self.assertIsNone(ForestToParseTree(callbacks=callbacks, resolve_ambiguity=True).transform(forest))
+
+    def test_forest_to_parse_tree_cycle_fallback_single_prioritizer_visit(self):
+        from lark.parsers.earley_forest import ForestSumVisitor, ForestToParseTree
+
+        visits = [0]
+
+        class CountingPrioritizer(ForestSumVisitor):
+            def visit(self, root):
+                visits[0] += 1
+                super().visit(root)
+
+        grammar = 'start: a? | start start\n!a.1: "a"'
+        forest = Lark(grammar, parser='earley', ambiguity='forest').parse('a')
+        callbacks = Lark(grammar, parser='earley', ambiguity='resolve').parser.parser.callbacks
+        tree = ForestToParseTree(
+            callbacks=callbacks,
+            prioritizer=CountingPrioritizer(),
+            resolve_ambiguity=True,
+        ).transform(forest)
+        self.assertEqual(tree, Tree('start', [Tree('a', ['a'])]))
+        self.assertEqual(visits[0], 1)
+
 if __name__ == '__main__':
     unittest.main()

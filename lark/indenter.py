@@ -61,8 +61,8 @@ class Indenter(PostLex, ABC):
             if token.type in self.OPEN_PAREN_types:
                 self.paren_level += 1
             elif token.type in self.CLOSE_PAREN_types:
-                self.paren_level -= 1
-                assert self.paren_level >= 0
+                if self.paren_level > 0:
+                    self.paren_level -= 1
 
         while len(self.indent_level) > 1:
             self.indent_level.pop()

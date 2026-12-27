@@ -1112,6 +1112,58 @@ def _make_full_earley_test(LEXER):
             n = Tree('a', [])
             assert tree == Tree('start', [n, n])
 
+        def test_earley_item_state_parity(self):
+            from lark.grammar import NonTerminal, Rule, Terminal
+            from lark.parsers.earley_common import Item, build_rule_states
+
+            rule = Rule(NonTerminal('e'), [Terminal('A'), NonTerminal('b'), Terminal('C')])
+            states = build_rule_states(rule, {})
+            self.assertEqual(len(states), 4)
+
+            cur = Item.from_state(states[0], 3)
+            for ptr in range(4):
+                plain = Item(rule, ptr, 3)
+                self.assertEqual(cur, plain)
+                self.assertEqual(plain, cur)
+                self.assertEqual(hash(cur), hash(plain))
+                self.assertEqual(cur.is_complete, plain.is_complete)
+                self.assertEqual(cur.expect, plain.expect)
+                self.assertEqual(cur.previous, plain.previous)
+                copied = cur.copy()
+                self.assertEqual(copied, cur)
+                self.assertEqual(hash(copied), hash(cur))
+                if ptr < 3:
+                    cur = cur.advance()
+                else:
+                    with self.assertRaises(IndexError):
+                        cur.advance()
+
+        def test_earley_large_column_indexing_and_reentrant_parses(self):
+            from concurrent.futures import ThreadPoolExecutor
+
+            # 70 non-terminal alternatives ensure column 0 exceeds the 64-item indexing threshold.
+            alts = " | ".join(f"r{k}" for k in range(70))
+            rules = "\n".join(f'r{k}: w{k}\nw{k}: "a" "b"' for k in range(70))
+            grammar = f"start: {alts}\n{rules}"
+
+            p_ordered = Lark(grammar, parser='earley', lexer=LEXER, ordered_sets=True)
+            p_unordered = Lark(grammar, parser='earley', lexer=LEXER, ordered_sets=False)
+            expected = p_ordered.parse("ab")
+            self.assertEqual(p_unordered.parse("ab"), expected)
+
+            # Repeated and concurrent parses must stay isolated with no retained parser state.
+            for _ in range(3):
+                self.assertEqual(p_ordered.parse("ab"), expected)
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                results = list(ex.map(lambda _: p_ordered.parse("ab"), range(8)))
+            self.assertTrue(all(r == expected for r in results))
+
+            # Calling predict_and_complete with the legacy 5-argument signature remains supported.
+            earley_parser = p_ordered.parser.parser
+            cols = [earley_parser.Set()]
+            to_scan = earley_parser.Set()
+            earley_parser.predict_and_complete(0, to_scan, cols, [{}], {})
+
     _NAME = "TestFullEarley" + LEXER.capitalize()
     _TestFullEarley.__name__ = _NAME
     globals()[_NAME] = _TestFullEarley

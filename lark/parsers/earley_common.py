@@ -83,7 +83,7 @@ class Item:
 
     def advance(self):
         state = self._state
-        if state is not None:
+        if state is not None and state.next_state is not None:
             ns = state.next_state
             start = self.start
             item = _item_new(Item)

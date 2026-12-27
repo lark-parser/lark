@@ -11,7 +11,6 @@ is explained here: https://lark-parser.readthedocs.io/en/latest/_static/sppf/spp
 
 from typing import TYPE_CHECKING, Callable, Optional, List, Dict, Tuple, Any
 from collections import deque
-from threading import local
 
 from ..lexer import Token
 from ..tree import Tree
@@ -74,7 +73,6 @@ class Parser:
                     break
 
         self.term_matcher = term_matcher
-        self._tls = local()
 
         intern_sym: Dict[Any, Any] = {}
         rule_states: Dict[int, Tuple[Any, ...]] = {id(r): build_rule_states(r, intern_sym) for r in parser_conf.rules}
@@ -92,7 +90,7 @@ class Parser:
             self._predicted_states[c_origin] = (tuple(t_states), tuple(nt_states))
 
 
-    def predict_and_complete(self, i, to_scan, columns, transitives, node_cache):
+    def predict_and_complete(self, i, to_scan, columns, transitives, node_cache, waiting_by_col=None):
         """The core Earley Predictor and Completer.
 
         At each stage of the input, we handling any completed items (things
@@ -108,9 +106,6 @@ class Parser:
         SymbolNode = self.SymbolNode
 
         column = columns[i]
-        if i == 0 or not hasattr(self._tls, 'waiting_by_col'):
-            self._tls.waiting_by_col = {}
-        waiting_by_col = self._tls.waiting_by_col
 
         # R (items) = Ei (column.items)
         items = deque(column)
@@ -150,7 +145,7 @@ class Parser:
                         held_completions[item.s] = item.node
 
                     start_col = columns[item.start]
-                    if not is_empty_item and len(start_col) >= 64:
+                    if waiting_by_col is not None and not is_empty_item and len(start_col) >= 64:
                         start_waiting = waiting_by_col.get(item.start)
                         if start_waiting is None:
                             start_waiting = {}
@@ -291,8 +286,9 @@ class Parser:
         expects = {i.expect for i in to_scan}
         i = 0
         node_cache = {}
+        waiting_by_col = {}
         for token in lexer.lex(expects):
-            self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+            self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
             to_scan, node_cache = scan(i, token, to_scan)
             i += 1
@@ -300,7 +296,7 @@ class Parser:
             expects.clear()
             expects |= {i.expect for i in to_scan}
 
-        self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+        self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
         ## Column is now the final column in the parse.
         assert i == len(columns)-1

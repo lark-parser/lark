@@ -162,8 +162,9 @@ class Parser(BaseParser):
         # step.
         i = 0
         node_cache = {}
+        waiting_by_col = {}
         for token in stream:
-            self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+            self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
             to_scan, node_cache = scan(i, to_scan)
 
@@ -174,7 +175,7 @@ class Parser(BaseParser):
                 text_column += 1
             i += 1
 
-        self.predict_and_complete(i, to_scan, columns, transitives, node_cache)
+        self.predict_and_complete(i, to_scan, columns, transitives, node_cache, waiting_by_col)
 
         ## Column is now the final column in the parse.
         assert i == len(columns)-1

@@ -477,6 +477,79 @@ class ForestSumVisitor(ForestVisitor):
     def visit_symbol_node_out(self, node):
         node.priority = max(child.priority for child in node.children)
 
+    def visit(self, root):
+        """Iterative post-order priority evaluation with slot memoization."""
+        if type(self) is not ForestSumVisitor:
+            return super(ForestSumVisitor, self).visit(root)
+        neg_inf = float('-inf')
+        TokenNode_ = TokenNode
+        PackedNode_ = PackedNode
+        if isinstance(root, TokenNode_) or root.priority != neg_inf:
+            return
+
+        nodes = [root]
+        expanded = [False]
+        in_progress = set()
+        neg_inf_done = None
+        while nodes:
+            node = nodes.pop()
+            if not expanded.pop():
+                if node.priority != neg_inf:
+                    continue
+                if neg_inf_done is not None and id(node) in neg_inf_done:
+                    continue
+                if isinstance(node, PackedNode_):
+                    nodes.append(node)
+                    expanded.append(True)
+                    right = node.right
+                    if right is not None and not isinstance(right, TokenNode_) and right.priority == neg_inf:
+                        nodes.append(right)
+                        expanded.append(False)
+                    left = node.left
+                    if left is not None and not isinstance(left, TokenNode_) and left.priority == neg_inf:
+                        nodes.append(left)
+                        expanded.append(False)
+                else:
+                    nid = id(node)
+                    if nid in in_progress:
+                        continue
+                    in_progress.add(nid)
+                    nodes.append(node)
+                    expanded.append(True)
+                    if not node.paths_loaded:
+                        node.load_paths()
+                    children = node._children
+                    if len(children) == 1:
+                        child = next(iter(children))
+                        if child.priority == neg_inf:
+                            nodes.append(child)
+                            expanded.append(False)
+                    elif children:
+                        for child in reversed(node.children):
+                            if child.priority == neg_inf:
+                                nodes.append(child)
+                                expanded.append(False)
+            elif isinstance(node, PackedNode_):
+                prio = node.rule.options.priority if (not node.parent.is_intermediate and node.rule.options.priority) else 0
+                if node.right is not None:
+                    prio += node.right.priority
+                if node.left is not None:
+                    prio += node.left.priority
+                node.priority = prio
+                if prio == neg_inf:
+                    if neg_inf_done is None:
+                        neg_inf_done = set()
+                    neg_inf_done.add(id(node))
+            else:
+                nid = id(node)
+                in_progress.discard(nid)
+                prio = max((c.priority for c in node._children), default=neg_inf)
+                node.priority = prio
+                if prio == neg_inf:
+                    if neg_inf_done is None:
+                        neg_inf_done = set()
+                    neg_inf_done.add(nid)
+
 class PackedData():
     """Used in transformationss of packed nodes to distinguish the data
     that comes from the left child and the right child.

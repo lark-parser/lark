@@ -32,6 +32,45 @@ class TestTreeForestTransformer(unittest.TestCase):
         tree2 = TreeForestTransformer(resolve_ambiguity=False).transform(self.forest)
         self.assertEqual(tree1, tree2)
 
+    def test_forest_sum_visitor_subclass_delegation(self):
+        from lark.parsers.earley_forest import ForestSumVisitor
+
+        calls = []
+
+        class CustomSumVisitor(ForestSumVisitor):
+            def visit_symbol_node_out(self, node):
+                calls.append(node.s)
+                super().visit_symbol_node_out(node)
+
+        parser = Lark('start.2: "a"', parser='earley', ambiguity='forest')
+        forest = parser.parse('a')
+        CustomSumVisitor().visit(forest)
+        self.assertTrue(calls)
+        self.assertEqual(forest.priority, 2)
+
+    def test_forest_sum_visitor_unambiguous_and_pure_cycle(self):
+        from lark.grammar import NonTerminal, Rule
+        from lark.parsers.earley_forest import ForestSumVisitor, SymbolNode
+
+        # Unambiguous forest still receives exact computed priorities.
+        parser = Lark('start.2: item\nitem.3: "a"', parser='earley', ambiguity='forest')
+        forest = parser.parse('a')
+        ForestSumVisitor().visit(forest)
+        self.assertEqual(forest.priority, 5)
+
+        # Pure-cycle subgraph terminates cleanly with -inf and does not re-expand.
+        nt_s = NonTerminal('s')
+        nt_c = NonTerminal('c')
+        rule_s = Rule(nt_s, [nt_c, nt_c])
+        rule_c = Rule(nt_c, [nt_c])
+        root = SymbolNode(nt_s, 0, 0)
+        cyc = SymbolNode(nt_c, 0, 0)
+        cyc.add_family(nt_c, rule_c, 0, None, cyc)
+        root.add_family(nt_s, rule_s, 0, cyc, cyc)
+        ForestSumVisitor().visit(root)
+        self.assertEqual(cyc.priority, float('-inf'))
+        self.assertEqual(root.priority, float('-inf'))
+
     def test_tree_class(self):
 
         class CustomTree(Tree):

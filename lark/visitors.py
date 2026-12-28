@@ -9,6 +9,8 @@ from .lexer import Token
 ###{standalone
 from functools import wraps, update_wrapper
 from inspect import getmembers, getmro
+from types import FunctionType as _FunctionType
+from typing import cast  # Also needed in the extracted standalone parser.
 
 _Return_T = TypeVar('_Return_T')
 _Return_V = TypeVar('_Return_V')
@@ -158,6 +160,18 @@ class Transformer(_Decoratable, ABC, Generic[_Leaf_T, _Return_T]):
 
     def transform(self, tree: Tree[_Leaf_T]) -> _Return_T:
         "Transform the given tree, and return the final result"
+        inplace = issubclass(type(self), Transformer_InPlaceRecursive)
+        base = Transformer_InPlaceRecursive if inplace else Transformer
+        if isinstance(tree, Tree) and _can_use_fast_path(self, base):
+            try:
+                result = _Transform(self, inplace).visit_tree(tree)
+            except StopIteration as e:
+                # Match the generator boundary in _transform_children.
+                raise RuntimeError("generator raised StopIteration") from e
+            if result is Discard:
+                return None  # type: ignore[return-value]
+            return result
+
         res = list(self._transform_children([tree]))
         if not res:
             return None     # type: ignore[return-value]
@@ -280,6 +294,15 @@ class Transformer_InPlace(Transformer[_Leaf_T, _Return_T]):
         return self._call_userfunc(tree)
 
     def transform(self, tree: Tree[_Leaf_T]) -> _Return_T:
+        if _can_use_fast_path(self, Transformer_InPlace):
+            dispatch = _Transform(self)
+            for subtree in tree.iter_subtrees():
+                try:
+                    subtree.children = dispatch.children(subtree.children, recursive=False)
+                except StopIteration as e:
+                    raise RuntimeError("generator raised StopIteration") from e
+            return dispatch.rule(tree)
+
         for subtree in tree.iter_subtrees():
             subtree.children = list(self._transform_children(subtree.children))
 
@@ -305,6 +328,7 @@ class Transformer_NonRecursive(Transformer[_Leaf_T, _Return_T]):
                 q += t.children
 
         # Postfix to tree
+        dispatch = _Transform(self) if _can_use_fast_path(self, Transformer_NonRecursive) else None
         stack: List = []
         for x in reversed(rev_postfix):
             if isinstance(x, Tree):
@@ -317,10 +341,10 @@ class Transformer_NonRecursive(Transformer[_Leaf_T, _Return_T]):
                 else:
                     args = []
 
-                stack.append(self._call_userfunc(x, args))    # may be Discard
+                stack.append(dispatch.rule(x, args) if dispatch else self._call_userfunc(x, args))
 
             elif self.__visit_tokens__ and isinstance(x, Token):
-                stack.append(self._call_userfunc_token(x))    # may be Discard
+                stack.append(dispatch.token(x) if dispatch else self._call_userfunc_token(x))
             else:
                 stack.append(x)
 
@@ -338,6 +362,143 @@ class Transformer_InPlaceRecursive(Transformer[_Leaf_T, _Return_T]):
     def _transform_tree(self, tree):
         tree.children = list(self._transform_children(tree.children))
         return self._call_userfunc(tree)
+
+
+def _can_use_fast_path(transformer, base):
+    cls = type(transformer)
+    if type(cls) is not type(Transformer):
+        return False
+    # Inspect declarations without invoking user descriptors. Instance overrides
+    # are possible too, e.g. on a dynamically assembled transformer.
+    hooks = ('_transform_tree', '_transform_children', '_call_userfunc', '_call_userfunc_token')
+    for parent in cls.__mro__:
+        if parent is base:
+            return not any(name in transformer.__dict__ for name in hooks)
+        namespace = parent.__dict__
+        for name in ('__default__', '__default_token__'):
+            if name in namespace and type(namespace[name]) is not _FunctionType:
+                return False
+        if ('__getattribute__' in namespace or '__getattr__' in namespace or '__dict__' in namespace
+                or any(name in namespace for name in hooks)):
+            return False
+    return False
+
+
+class _Transform:
+    """Dispatch state for one traversal. Never attach bound callbacks to the transformer."""
+
+    def __init__(self, transformer, inplace=False):
+        self.inplace = inplace
+        self.transformer = transformer
+        self.handlers = {}
+        self.namespaces = [cls.__dict__ for cls in type(transformer).__mro__]
+        self.missing = object()
+
+    def resolve(self, name):
+        # Token.__eq__ also compares token types. Cache by text, but pass
+        # the original name to wrappers, defaults and VisitError.
+        if type(name) is Token:
+            name = str(name)
+        elif type(name) is not str:
+            return None
+
+        if name in self.transformer.__dict__:
+            return None
+
+        # Check the live binding before reusing it. A callback may replace a
+        # class method or shadow it on the instance during this very traversal.
+        for namespace in self.namespaces:
+            if name in namespace:
+                raw = namespace[name]
+                break
+        else:
+            raw = self.missing
+        entry = self.handlers.get(name)
+        if entry is not None and entry[0] is raw:
+            return entry
+
+        if raw is self.missing:
+            entry = (raw, None, None)
+        else:
+            # Arbitrary descriptors can return a different callable on each
+            # access. Custom wrappers can observe the identity of the callback.
+            func = raw.base_func if type(raw) is _VArgsWrapper else raw
+            if type(func) is not _FunctionType or hasattr(func, 'visit_wrapper'):
+                return None
+            wrapper = None
+            if type(raw) is _VArgsWrapper:
+                wrapper = raw.visit_wrapper
+                standard = (None, _vargs_inline, _vargs_meta_inline, _vargs_meta, _vargs_tree)
+                if not any(wrapper is w for w in standard):
+                    return None
+            entry = (raw, getattr(self.transformer, name), wrapper)
+        self.handlers[name] = entry
+        return entry
+
+    def token(self, token):
+        transformer = self.transformer
+        if type(token) is not Token:
+            return transformer._call_userfunc_token(token)
+        try:
+            entry = self.resolve(token.type)
+        except AttributeError:
+            return transformer.__default_token__(token)
+        if entry is None:
+            return transformer._call_userfunc_token(token)
+        f = entry[1]
+        if f is None:
+            if (type(transformer).__default_token__ is Transformer.__default_token__
+                    and '__default_token__' not in transformer.__dict__):
+                return token
+            return transformer._call_userfunc_token(token)
+        try:
+            return f(token)
+        except GrammarError:
+            raise
+        except Exception as e:
+            raise VisitError(token.type, token, e)
+
+    def rule(self, tree, children=None):
+        transformer = self.transformer
+        entry = self.resolve(tree.data) if type(tree) is Tree else None
+        if entry is None:
+            return transformer._call_userfunc(tree, children)
+        if children is None:
+            children = tree.children
+        _, f, wrapper = entry
+        if f is None:
+            if (type(transformer).__default__ is not Transformer.__default__
+                    or '__default__' in transformer.__dict__):
+                return transformer._call_userfunc(tree, children)
+            return transformer.__default__(tree.data, children, tree.meta)
+        try:
+            if wrapper is not None:
+                return wrapper(f, tree.data, children, tree.meta)
+            return f(children)
+        except GrammarError:
+            raise
+        except Exception as e:
+            raise VisitError(tree.data, tree, e)
+
+    def visit_tree(self, tree):
+        children = self.children(tree.children)
+        if self.inplace:
+            tree.children = children
+            return self.rule(tree)
+        return self.rule(tree, children)
+
+    def children(self, nodes, recursive=True):
+        children = []
+        for child in nodes:
+            if isinstance(child, Tree):
+                value = self.visit_tree(child) if recursive else self.rule(child)
+            elif self.transformer.__visit_tokens__ and isinstance(child, Token):
+                value = self.token(child)
+            else:
+                value = child
+            if value is not Discard:
+                children.append(value)
+        return children
 
 
 # Visitors

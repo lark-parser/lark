@@ -112,6 +112,18 @@ class TestParsers(unittest.TestCase):
         assert start.meta.column == a.meta.column == 1
         assert start.meta.end_column == a.meta.end_column == 4
 
+    def test_propagate_positions_empty_last_child(self):
+        # The inlined child is empty, so its meta is filled in by the parent rule
+        grammar = """start: cmd
+                     ?cmd: "do" args
+                     args: "a"*
+                  """
+        for parser in ('lalr', 'earley'):
+            tree = Lark(grammar, parser=parser, propagate_positions=True).parse("do")
+            self.assertEqual(tree, Tree('start', [Tree('args', [])]))
+            for t in (tree, tree.children[0]):
+                self.assertEqual((t.meta.start_pos, t.meta.end_pos), (0, 2))
+                self.assertEqual((t.meta.column, t.meta.end_column), (1, 3))
 
 
     def test_expand1(self):

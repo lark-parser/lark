@@ -47,6 +47,13 @@ class SerializeTestT(Transformer[Token, int]):
 
 
 class TestParsers(unittest.TestCase):
+    def test_cyk_unit_cycle(self):
+        # Cyclic unit productions must not hang CYK grammar preparation.
+        parser = Lark("start: a\na: b\nb: c\nc: a | /a/", parser='cyk')
+        tree = parser.parse('a')
+        self.assertEqual(tree.data, 'start')
+        self.assertEqual(tree.children[0].data, 'a')
+
     def test_big_list(self):
         Lark(r"""
             start: {}

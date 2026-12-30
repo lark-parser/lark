@@ -336,6 +336,20 @@ class TestGrammar(TestCase):
 """)
 
 
+    def test_open_from_package_does_not_mutate_import_paths(self):
+        import_paths = []
+        Lark.open_from_package('lark', 'lark.lark', ('grammars',), parser='lalr',
+                               import_paths=import_paths)
+        self.assertEqual(import_paths, [])
+
+    def test_mutable_option_defaults_are_not_shared(self):
+        p1 = Lark('start: "a"')
+        p2 = Lark('start: "b"')
+        p1.options.import_paths.append('somewhere')
+        p1.options.lexer_callbacks['A'] = lambda token: token
+        self.assertEqual(p2.options.import_paths, [])
+        self.assertEqual(p2.options.lexer_callbacks, {})
+
     def test_symbol_eq(self):
         a = None
         b = Symbol("abc")

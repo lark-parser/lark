@@ -206,6 +206,10 @@ class LarkOptions(Serialize):
             else:
                 value = default
 
+            # Copy mutable values, so that instances don't share the
+            # default containers (or the caller's) with each other.
+            if isinstance(value, (list, dict)):
+                value = value.copy()
             options[name] = value
 
         if isinstance(options['start'], str):
@@ -668,8 +672,7 @@ class Lark(Serialize, Generic[_Return_T]):
         package_loader = FromPackageLoader(package, search_paths)
         full_path, text = package_loader(None, grammar_path)
         options.setdefault('source_path', full_path)
-        options.setdefault('import_paths', [])
-        options['import_paths'].append(package_loader)
+        options['import_paths'] = list(options.get('import_paths') or []) + [package_loader]
         return cls(text, **options)
 
     def __repr__(self):

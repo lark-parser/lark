@@ -289,12 +289,56 @@ def _bin(g):
 
 
 def _unit(g):
-    """Applies the UNIT rule to 'g' (see top comment)."""
-    nt_unit_rule = get_any_nt_unit_rule(g)
-    while nt_unit_rule:
-        g = _remove_unit_rule(g, nt_unit_rule)
-        nt_unit_rule = get_any_nt_unit_rule(g)
-    return g
+    """Applies the UNIT rule to 'g' (see top comment).
+
+    Handles cycles in unit productions (e.g. ``a -> b``, ``b -> a``)
+    by enumerating only simple paths through the unit graph, instead
+    of repeatedly expanding unit rules, which would loop forever.
+    """
+    unit_rules = []
+    non_unit_rules = []
+    for rule in g.rules:
+        if len(rule.rhs) == 1 and isinstance(rule.rhs[0], NT):
+            unit_rules.append(rule)
+        else:
+            non_unit_rules.append(rule)
+    if not unit_rules:
+        return g
+
+    unit_by_lhs = {}
+    for rule in unit_rules:
+        unit_by_lhs.setdefault(rule.lhs, []).append(rule)
+
+    non_unit_by_lhs = {}
+    for rule in non_unit_rules:
+        non_unit_by_lhs.setdefault(rule.lhs, []).append(rule)
+
+    def _expand(path, final_rule):
+        # Fold from the last unit rule backwards, reusing
+        # build_unit_skiprule so that the skipped_rules / weight /
+        # alias encoding matches unroll_unit_skiprule.
+        result = build_unit_skiprule(path[-1], final_rule)
+        for unit_rule in reversed(path[:-1]):
+            result = build_unit_skiprule(unit_rule, result)
+        return result
+
+    new_rules = list(non_unit_rules)
+    # Iterative DFS enumerating simple paths through the unit graph.
+    # A path never revisits a non-terminal, so cycles terminate and
+    # every non-cyclic derivation is still generated.
+    for start in unit_by_lhs:
+        stack = [(start, [], {start})]
+        while stack:
+            current, path, visited = stack.pop()
+            for unit_rule in unit_by_lhs.get(current, ()):
+                next_nt = unit_rule.rhs[0]
+                if next_nt in visited:
+                    continue
+                new_path = path + [unit_rule]
+                for final_rule in non_unit_by_lhs.get(next_nt, ()):
+                    new_rules.append(_expand(new_path, final_rule))
+                stack.append((next_nt, new_path, visited | {next_nt}))
+    return Grammar(new_rules)
 
 
 def to_cnf(g):

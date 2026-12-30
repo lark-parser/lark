@@ -2185,7 +2185,7 @@ def _make_parser_test(LEXER, PARSER):
                 tab_len = 8
 
             grammar = r"""
-            start: "a" NEWLINE INDENT "b" NEWLINE DEDENT
+            start: "a" NEWLINE INDENT "b" NEWLINE? DEDENT
 
             NEWLINE: ( /\r?\n */  )+
 
@@ -2195,6 +2195,11 @@ def _make_parser_test(LEXER, PARSER):
 
             parser = _Lark(grammar, postlex=CustomIndenter())
             parser.parse("a\n    b\n")
+
+            # Without a final newline, the indenter emits DEDENT at EOF.
+            dedent = parser.parse("a\n    b").children[-1]
+            self.assertEqual(dedent.type, 'DEDENT')
+            self.assertEqual((dedent.line, dedent.column), (2, 5))
 
 
         @unittest.skipIf(PARSER == 'cyk', "Doesn't work for CYK")

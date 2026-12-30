@@ -204,6 +204,37 @@ class TestReconstructor(TestCase):
         code2 = r.reconstruct(tree)
         assert l2.parse(code2) == tree
 
+    def test_empty_items_preserve_spacing(self):
+        g_sep = """
+        start: WORD _SEP WORD
+        _SEP: / +/
+        %import common.WORD
+        """
+        p_sep = Lark(g_sep, parser='lalr', maybe_placeholders=False)
+        t_sep = p_sep.parse("foo bar")
+        res_sep = Reconstructor(p_sep, term_subs={'_SEP': lambda _: ''}).reconstruct(t_sep)
+        self.assertEqual(res_sep, "foo bar")
+        self.assertEqual(p_sep.parse(res_sep), t_sep)
+
+        g_post = """
+        start: WORD WORD
+        %import common (WORD, WS_INLINE)
+        %ignore WS_INLINE
+        """
+        p_post = Lark(g_post, parser='lalr', maybe_placeholders=False)
+        t_post = p_post.parse("foo bar")
+
+        def insert_empty(items):
+            it = iter(items)
+            yield next(it)
+            yield ""
+            yield ""
+            yield from it
+
+        res_post = Reconstructor(p_post).reconstruct(t_post, postproc=insert_empty)
+        self.assertEqual(res_post, "foo bar")
+        self.assertEqual(p_post.parse(res_post), t_post)
+
 
 if __name__ == '__main__':
     unittest.main()

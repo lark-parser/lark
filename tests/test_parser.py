@@ -1364,6 +1364,26 @@ def _make_parser_test(LEXER, PARSER):
                 s = j.encode(enc)
                 self.assertRaises(UnexpectedCharacters, g.parse, s)
 
+        def test_bytes_hex_escapes(self):
+            g_str = _Lark(r"""
+                start: BOM "hi"
+                BOM: "\xef\xbb\xbf"
+            """, use_bytes=True)
+            self.assertEqual(g_str.parse(b"\xef\xbb\xbfhi").children, [Token('BOM', b"\xef\xbb\xbf")])
+            self.assertRaises(UnexpectedCharacters, g_str.parse, b"\xc3\xaf\xc2\xbb\xc2\xbfhi")
+
+            g_re = _Lark(r"""
+                start: /[\x80-\xff]+/
+            """, use_bytes=True)
+            self.assertEqual(g_re.parse(b"\x80\xfe\xff").children[0].value, b"\x80\xfe\xff")
+            self.assertRaises(UnexpectedCharacters, g_re.parse, b"\x7f")
+
+            g_single = _Lark(r"""
+                start: /\x80/
+            """, use_bytes=True)
+            self.assertEqual(g_single.parse(b"\x80").children[0].value, b"\x80")
+            self.assertRaises(UnexpectedCharacters, g_single.parse, b"\xc2\x80")
+
         @unittest.skipIf(PARSER == 'cyk', "Takes forever")
         def test_stack_for_ebnf(self):
             """Verify that stack depth isn't an issue for EBNF grammars"""

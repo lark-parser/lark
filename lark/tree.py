@@ -150,9 +150,9 @@ class Tree(Generic[_Leaf_T]):
         return reversed(list(subtrees.values()))
 
     def iter_subtrees_topdown(self):
-        """Breadth-first iteration.
+        """Depth-first pre-order iteration.
 
-        Iterates over all the subtrees, return nodes in order like pretty() does.
+        Iterates over all the subtrees, returning nodes in order like pretty() does.
         """
         stack = [self]
         stack_append = stack.append

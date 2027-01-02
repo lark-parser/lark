@@ -233,7 +233,7 @@ class TestPythonParser(TestCase):
     def setUpClass(cls):
         cls.python_parser = Lark.open_from_package(
             "lark", "python.lark", ("grammars",), parser='lalr',
-            postlex=PythonIndenter(), start=["number", "file_input"])
+            postlex=PythonIndenter(), start=["number", "string", "file_input"])
 
     def _test_parsed_is_this_terminal(self, text, terminal, start):
         tree = self.python_parser.parse(text, start=start)
@@ -283,6 +283,18 @@ class TestPythonParser(TestCase):
         for case in invalid_number:
             with self.assertRaises((UnexpectedCharacters, UnexpectedToken)):
                 self.python_parser.parse(case, start="number")
+
+    def test_string_line_continuations(self):
+        for newline in ("\n", "\r\n"):
+            for quote in ("'", '"'):
+                for count in range(4):
+                    text = quote + "a" + "\\" * count + newline + "b" + quote
+                    with self.subTest(text=text):
+                        if count % 2:
+                            self._test_parsed_is_this_terminal(text, "STRING", "string")
+                        else:
+                            with self.assertRaises(UnexpectedCharacters):
+                                self.python_parser.parse(text, start="string")
 
     def test_valid_match_statement(self):
         for case in valid_match_statements:

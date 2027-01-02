@@ -187,12 +187,19 @@ class Tree(Generic[_Leaf_T]):
 
     def expand_kids_by_data(self, *data_values):
         """Expand (inline) children with any of the given data values. Returns True if anything changed"""
+        # Build the expanded list in one pass. Splicing each matching child
+        # into self.children in place shifts the tail on every match, which
+        # is quadratic in the number of siblings (e.g. a long list rule).
+        new_children = []
         changed = False
-        for i in range(len(self.children)-1, -1, -1):
-            child = self.children[i]
+        for child in self.children:
             if isinstance(child, Tree) and child.data in data_values:
-                self.children[i:i+1] = child.children
+                new_children.extend(child.children)
                 changed = True
+            else:
+                new_children.append(child)
+        if changed:
+            self.children[:] = new_children
         return changed
 
 

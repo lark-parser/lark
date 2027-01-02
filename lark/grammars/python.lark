@@ -282,7 +282,8 @@ _NEWLINE: ( /\r?\n[\t ]*/ | COMMENT )+
 NAME: /[^\W\d]\w*/
 COMMENT: /#[^\n]*/
 
-STRING: /([ubf]?r?|r[ubf])("(?!"").*?(?<!\\)(\\\\)*?"|'(?!'').*?(?<!\\)(\\\\)*?')/i
+// Consume escapes in pairs so only an unpaired backslash can continue a line.
+STRING: /([ubf]?r?|r[ubf])("(?!"")(?:[^"\\\r\n]|\\(?:\r?\n|.))*"|'(?!'')(?:[^'\\\r\n]|\\(?:\r?\n|.))*')/i
 LONG_STRING: /([ubf]?r?|r[ubf])(""".*?(?<!\\)(\\\\)*?"""|'''.*?(?<!\\)(\\\\)*?''')/is
 
 _SPECIAL_DEC: "0".."9"        ("_"?  "0".."9"                       )*

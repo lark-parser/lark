@@ -364,10 +364,13 @@ class CallChain:
         return self.callback2(t) if self.cond(t2) else t2
 
 
-def _get_match(re_, regexp, s, flags):
+def _match_consumes_literal(re_, regexp, s, flags, use_bytes):
+    # Use the same byte representation as Scanner for keyword detection.
+    if use_bytes:
+        regexp = regexp.encode('latin-1')
+        s = s.encode('latin-1')
     m = re_.match(regexp, s, flags)
-    if m:
-        return m.group(0)
+    return m is not None and m.group(0) == s
 
 def _create_unless(terminals, g_regex_flags, re_, use_bytes):
     tokens_by_type = classify(terminals, lambda t: type(t.pattern))
@@ -380,7 +383,7 @@ def _create_unless(terminals, g_regex_flags, re_, use_bytes):
             if strtok.priority != retok.priority:
                 continue
             s = strtok.pattern.value
-            if s == _get_match(re_, retok.pattern.to_regexp(), s, g_regex_flags):
+            if _match_consumes_literal(re_, retok.pattern.to_regexp(), s, g_regex_flags, use_bytes):
                 unless.append(strtok)
                 if strtok.pattern.flags <= retok.pattern.flags:
                     embedded_strs.add(strtok)

@@ -62,6 +62,17 @@ class TestTrees(TestCase):
         nodes = list(self.tree1.iter_subtrees_topdown())
         self.assertEqual(nodes, expected)
 
+    def test_expand_kids_by_data(self):
+        tree = Tree('root', [Tree('item', ['a', 'b']), 'x', Tree('other', ['y']), Tree('item', [])])
+        children = tree.children
+        self.assertTrue(tree.expand_kids_by_data('item'))
+        self.assertEqual(tree.children, ['a', 'b', 'x', Tree('other', ['y'])])
+        # The children list is mutated in place, as before.
+        self.assertIs(tree.children, children)
+        self.assertFalse(tree.expand_kids_by_data('missing'))
+        self.assertFalse(tree.expand_kids_by_data())
+        self.assertEqual(tree.children, ['a', 'b', 'x', Tree('other', ['y'])])
+
     def test_find_token(self):
         expected = [Token('T', 'x'), Token('T', 'y'), Token('T', 'zz')]
         tokens = list(self.tree2.find_token('T'))
